@@ -94,6 +94,10 @@ export const es = {
     tablePickerLabel: "Seleccionar dimensiones de la tabla",
     tableSizeHint: "filas × columnas",
     tableHeaderPrefix: "Columna",
+    alignLeft: "Alinear columna a la izquierda",
+    alignCenter: "Centrar columna",
+    alignRight: "Alinear columna a la derecha",
+    alignTableOnlyHint: "disponible dentro de una tabla",
     insertImage: "Insertar imagen",
     insertImageUnsaved:
       "Guarda el documento antes de insertar una imagen local: así se podrá copiar a la carpeta assets/ junto al archivo.",

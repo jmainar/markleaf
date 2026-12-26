@@ -7,7 +7,8 @@
  * sin insertar ninguna ruta rota.
  */
 
-import type { Extension } from "@codemirror/state";
+import { syntaxTree } from "@codemirror/language";
+import type { EditorState, Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { t } from "../../i18n";
 import { savePastedImage, showMessage } from "../../lib/tauri";
@@ -63,10 +64,23 @@ export function extractImageFiles(clipboard: DataTransfer | null | undefined): I
   return files;
 }
 
-/** Markdown de imagen con un texto alternativo seguro. */
+/** Markdown de imagen con un texto alternativo seguro (sin `[`, `]` ni `|` que rompan tablas). */
 export function imageMarkdown(alt: string, relativePath: string): string {
-  const safeAlt = alt.replace(/[[\]]/g, "").trim() || t("editor.image.alt");
+  const safeAlt = alt.replace(/[[\]|]/g, "").trim() || t("editor.image.alt");
   return `![${safeAlt}](${relativePath})`;
+}
+
+function isInsideTable(state: EditorState, pos: number): boolean {
+  let node: ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]> | null = syntaxTree(
+    state,
+  ).resolveInner(pos, -1);
+  while (node) {
+    if (node.name === "Table") {
+      return true;
+    }
+    node = node.parent;
+  }
+  return false;
 }
 
 function describeError(error: unknown): string {
@@ -111,7 +125,8 @@ export async function pasteImageFiles(
     return false;
   }
 
-  const insert = markdown.join("\n\n");
+  const separator = isInsideTable(target.state, from) ? " " : "\n\n";
+  const insert = markdown.join(separator);
   target.dispatch(
     target.state.update({
       changes: { from, to, insert },

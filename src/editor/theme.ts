@@ -281,6 +281,13 @@ export const markleafTheme = EditorView.theme({
     textDecoration: "underline",
     textUnderlineOffset: "2px",
   },
+  ".cm-lp-table .cm-lp-table-image": {
+    display: "inline-block",
+    maxWidth: "100%",
+    maxHeight: "10rem",
+    borderRadius: "0.375rem",
+    verticalAlign: "middle",
+  },
 
   // Imágenes
   ".cm-lp-image": {

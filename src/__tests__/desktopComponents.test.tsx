@@ -85,11 +85,30 @@ describe("FormattingToolbar", () => {
     fireEvent.click(screen.getByRole("button", { name: t("toolbar.taskList") }));
     expect(editor.getText()).toBe("- [ ] Hola");
 
+    // Fuera de una tabla los botones de alineación están deshabilitados.
+    const alignCenterBtn = screen.getByRole("button", {
+      name: t("toolbar.alignCenter"),
+    }) as HTMLButtonElement;
+    expect(alignCenterBtn.disabled).toBe(true);
+
     // Abrir selector de tabla y elegir 2 × 3.
     fireEvent.click(screen.getByRole("button", { name: t("toolbar.insertTable") }));
     expect(screen.getByRole("dialog", { name: t("toolbar.tablePickerLabel") })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "2 × 3" }));
     expect(editor.getText()).toContain("| Columna 1 | Columna 2 | Columna 3 |");
+
+    // Al estar el cursor dentro de la tabla recién insertada, los botones de alineación se habilitan.
+    rerender(
+      <FormattingToolbar
+        visible={true}
+        view={editor.view}
+        selectionVersion={2}
+        onInsertImage={onInsertImage}
+      />,
+    );
+    expect(alignCenterBtn.disabled).toBe(false);
+    fireEvent.click(alignCenterBtn);
+    expect(editor.getText()).toContain("| :---: | --- | --- |");
 
     // Botón de insertar imagen.
     fireEvent.click(screen.getByRole("button", { name: t("toolbar.insertImage") }));
@@ -100,7 +119,7 @@ describe("FormattingToolbar", () => {
       <FormattingToolbar
         visible={false}
         view={editor.view}
-        selectionVersion={2}
+        selectionVersion={3}
         onInsertImage={onInsertImage}
       />,
     );

@@ -199,7 +199,7 @@ function placeholderReasonText(source: ImageSource): string {
     : t("editor.image.unavailable");
 }
 
-function createImagePlaceholder(source: ImageSource): HTMLElement {
+export function createImagePlaceholder(source: ImageSource): HTMLElement {
   const wrapper = document.createElement("span");
   wrapper.className = "cm-lp-image-placeholder";
 
@@ -250,6 +250,35 @@ class ImagePlaceholderWidget extends WidgetType {
   }
 }
 
+/** Crea un elemento `<img>` con fallback automático al marcador si falla la carga. */
+export function createImageElement(
+  source: ImageSource,
+  className = "cm-lp-image",
+): HTMLImageElement {
+  const image = document.createElement("img");
+  image.className = className;
+  image.alt = source.alt || t("editor.image.alt");
+  image.loading = "lazy";
+  image.decoding = "async";
+  image.title = source.destination;
+  image.addEventListener(
+    "error",
+    () => {
+      image.replaceWith(
+        createImagePlaceholder({
+          ...source,
+          kind: "placeholder",
+          src: null,
+          reason: source.path ? "invalid-path" : "unsupported",
+        }),
+      );
+    },
+    { once: true },
+  );
+  image.src = source.src ?? "";
+  return image;
+}
+
 class ImageWidget extends WidgetType {
   constructor(
     private readonly source: ImageSource,
@@ -266,30 +295,7 @@ class ImageWidget extends WidgetType {
   }
 
   override toDOM(): HTMLElement {
-    const image = document.createElement("img");
-    image.className = "cm-lp-image";
-    image.alt = this.source.alt || t("editor.image.alt");
-    image.loading = "lazy";
-    image.decoding = "async";
-    image.title = this.source.destination;
-    // Si el archivo no existe (o el protocolo de archivos no lo permite),
-    // se sustituye por un marcador discreto.
-    image.addEventListener(
-      "error",
-      () => {
-        image.replaceWith(
-          createImagePlaceholder({
-            ...this.source,
-            kind: "placeholder",
-            src: null,
-            reason: this.source.path ? "invalid-path" : "unsupported",
-          }),
-        );
-      },
-      { once: true },
-    );
-    image.src = this.source.src ?? "";
-    return image;
+    return createImageElement(this.source, "cm-lp-image");
   }
 
   /** Un clic coloca el cursor en la imagen y revela el texto fuente. */

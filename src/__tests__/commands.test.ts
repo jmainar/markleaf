@@ -5,6 +5,7 @@ import {
   insertImageMarkdown,
   insertTable,
   setParagraph,
+  setTableColumnAlignment,
   toggleBlockquote,
   toggleBold,
   toggleBulletList,
@@ -116,12 +117,18 @@ describe("comando de enlace", () => {
 });
 
 describe("comando de encabezado", () => {
-  it("añade y quita el encabezado del nivel indicado", () => {
-    const added = apply("titulo", 0, (target) => toggleHeading(target, 1));
-    expect(added.text).toBe("# titulo");
+  it("añade y quita el encabezado del nivel indicado colocando el cursor a la derecha de los #", () => {
+    const onEmpty = apply("", 0, (target) => toggleHeading(target, 2));
+    expect(onEmpty).toEqual({ applied: true, text: "## ", selection: [3, 3] });
 
-    const removed = apply(added.text, 0, (target) => toggleHeading(target, 1));
-    expect(removed.text).toBe("titulo");
+    const added = apply("titulo", 0, (target) => toggleHeading(target, 1));
+    expect(added).toEqual({ applied: true, text: "# titulo", selection: [2, 2] });
+
+    const upgraded = apply(added.text, 0, (target) => toggleHeading(target, 4));
+    expect(upgraded).toEqual({ applied: true, text: "#### titulo", selection: [5, 5] });
+
+    const removed = apply(added.text, 2, (target) => toggleHeading(target, 1));
+    expect(removed).toEqual({ applied: true, text: "titulo", selection: [0, 0] });
   });
 
   it("cambia de nivel si la línea ya es un encabezado", () => {
@@ -228,5 +235,60 @@ describe("comandos de bloques e inserción WYSIWYG", () => {
 
     const quoteState = stateWithCursor("> Cita", 3);
     expect(getActiveFormatState(quoteState).blockquote).toBe(true);
+    expect(getActiveFormatState(quoteState).inTable).toBe(false);
+    expect(getActiveFormatState(quoteState).tableAlignment).toBeNull();
+  });
+
+  it("alinea columnas de tablas GFM a izquierda, centro y derecha y alterna al repetir", () => {
+    const tableDoc = [
+      "| Nombre | Edad | Nota |",
+      "| --- | --- | --- |",
+      "| Ana | 30 | 9.5 |",
+    ].join("\n");
+
+    // Fuera de una tabla no hace nada.
+    expect(apply("Texto normal", 4, (target) => setTableColumnAlignment(target, "center")).applied).toBe(false);
+
+    // Cursor en "30" (columna 1, fila de cuerpo).
+    const posEdad = tableDoc.indexOf("30");
+    expect(getActiveFormatState(stateWithCursor(tableDoc, posEdad))).toMatchObject({
+      inTable: true,
+      tableAlignment: "none",
+    });
+
+    const centered = apply(tableDoc, posEdad, (target) => setTableColumnAlignment(target, "center"));
+    expect(centered.applied).toBe(true);
+    expect(centered.text.split("\n")[1]).toBe("| --- | :---: | --- |");
+
+    // Cursor en "9.5" (columna 2) -> derecha.
+    const posNota = centered.text.indexOf("9.5");
+    const right = apply(centered.text, posNota, (target) => setTableColumnAlignment(target, "right"));
+    expect(right.text.split("\n")[1]).toBe("| --- | :---: | ---: |");
+
+    // Cursor en "Nombre" (columna 0) -> izquierda.
+    const posNombre = right.text.indexOf("Nombre");
+    const left = apply(right.text, posNombre, (target) => setTableColumnAlignment(target, "left"));
+    expect(left.text.split("\n")[1]).toBe("| :--- | :---: | ---: |");
+
+    // Repetir "center" en columna 1 vuelve a `---`.
+    const posEdadAgain = left.text.indexOf("30");
+    expect(getActiveFormatState(stateWithCursor(left.text, posEdadAgain))).toMatchObject({
+      inTable: true,
+      tableAlignment: "center",
+    });
+    const cleared = apply(left.text, posEdadAgain, (target) => setTableColumnAlignment(target, "center"));
+    expect(cleared.text.split("\n")[1]).toBe("| :--- | --- | ---: |");
+  });
+
+  it("identifica la columna correcta aunque una celda contenga pipes escapados (\\|)", () => {
+    const doc = [
+      "| Expr | Resultado |",
+      "| --- | --- |",
+      "| a \\| b | ok |",
+    ].join("\n");
+
+    const posOk = doc.indexOf("ok");
+    const aligned = apply(doc, posOk, (target) => setTableColumnAlignment(target, "right"));
+    expect(aligned.text.split("\n")[1]).toBe("| --- | ---: |");
   });
 });

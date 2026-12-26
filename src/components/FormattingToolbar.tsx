@@ -7,6 +7,7 @@ import {
   runRedo,
   runUndo,
   setParagraph,
+  setTableColumnAlignment,
   toggleBlockquote,
   toggleBold,
   toggleBulletList,
@@ -44,6 +45,8 @@ const DEFAULT_ACTIVE_STATE: ActiveFormatState = {
   taskList: false,
   blockquote: false,
   codeBlock: false,
+  inTable: false,
+  tableAlignment: null,
   canUndo: false,
   canRedo: false,
 };
@@ -152,6 +155,30 @@ function TableIcon() {
   );
 }
 
+function AlignLeftIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+      <path d="M3.5 5.5h13M3.5 10h9M3.5 14.5h11.5" />
+    </svg>
+  );
+}
+
+function AlignCenterIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+      <path d="M3.5 5.5h13M5.5 10h9M4.25 14.5h11.5" />
+    </svg>
+  );
+}
+
+function AlignRightIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+      <path d="M3.5 5.5h13M7.5 10h9M5 14.5h11.5" />
+    </svg>
+  );
+}
+
 function ImageIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -243,11 +270,14 @@ export function FormattingToolbar({
   };
 
   const buttonClass = (isActive = false) =>
-    `inline-flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 text-xs transition-colors disabled:pointer-events-none disabled:opacity-35 ${
+    `inline-flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${
       isActive
         ? "bg-[var(--color-accent-soft)] font-medium text-[var(--color-accent)]"
-        : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]"
+        : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)] disabled:hover:bg-transparent disabled:hover:text-[var(--color-text-muted)]"
     }`;
+
+  const alignTitle = (label: string) =>
+    active.inTable ? label : `${label} (${t("toolbar.alignTableOnlyHint")})`;
 
   const divider = (
     <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-[var(--color-border)]" />
@@ -511,6 +541,44 @@ export function FormattingToolbar({
           </div>
         )}
       </div>
+
+      {/* Alineación de columna en tablas GFM (100% Markdown puro) */}
+      <button
+        type="button"
+        disabled={!view || !active.inTable}
+        aria-pressed={active.inTable && active.tableAlignment === "left"}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => runAction((target) => setTableColumnAlignment(target, "left"))}
+        aria-label={t("toolbar.alignLeft")}
+        title={alignTitle(t("toolbar.alignLeft"))}
+        className={buttonClass(active.inTable && active.tableAlignment === "left")}
+      >
+        <AlignLeftIcon />
+      </button>
+      <button
+        type="button"
+        disabled={!view || !active.inTable}
+        aria-pressed={active.inTable && active.tableAlignment === "center"}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => runAction((target) => setTableColumnAlignment(target, "center"))}
+        aria-label={t("toolbar.alignCenter")}
+        title={alignTitle(t("toolbar.alignCenter"))}
+        className={buttonClass(active.inTable && active.tableAlignment === "center")}
+      >
+        <AlignCenterIcon />
+      </button>
+      <button
+        type="button"
+        disabled={!view || !active.inTable}
+        aria-pressed={active.inTable && active.tableAlignment === "right"}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => runAction((target) => setTableColumnAlignment(target, "right"))}
+        aria-label={t("toolbar.alignRight")}
+        title={alignTitle(t("toolbar.alignRight"))}
+        className={buttonClass(active.inTable && active.tableAlignment === "right")}
+      >
+        <AlignRightIcon />
+      </button>
 
       {/* Insertar imagen */}
       <button

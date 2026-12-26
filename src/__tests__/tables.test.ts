@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { setDocumentPathEffect } from "../editor/documentInfo";
+import { imageSourceConverter } from "../editor/livePreview/images";
 import {
   computeTablePreview,
   parseAlignment,
@@ -8,6 +10,7 @@ import {
   splitTableRow,
   tablesField,
 } from "../editor/livePreview/tables";
+import { t } from "../i18n";
 import { decorationEntries, stateWithCursor, toTuples, withCursor } from "./editorHelpers";
 
 const TABLE_DOC = ["texto", "", "| a | b |", "| :--- | ---: |", "| 1 | 2 |", "", "fin"].join("\n");
@@ -108,15 +111,18 @@ describe("formato inline dentro de celdas", () => {
     expect(nodes[8]).toMatchObject({ type: "link", href: "https://ejemplo.com" });
   });
 
-  it("admite anidamiento y deja las imágenes como texto", () => {
-    const nodes = parseInlineMarkdown("**a *b* c** ![alt](x.png)");
+  it("admite anidamiento e imágenes inline en celdas", () => {
+    const nodes = parseInlineMarkdown("**a *b* c** ![alt](assets/x.png)");
 
-    expect(nodes[0]).toMatchObject({ type: "strong" });
     expect(nodes[0]).toMatchObject({
       type: "strong",
       children: [{ type: "text", text: "a " }, { type: "em", children: [{ type: "text", text: "b" }] }, { type: "text", text: " c" }],
     });
-    expect(nodes[1]).toEqual({ type: "text", text: " ![alt](x.png)" });
+    expect(nodes[1]).toEqual({ type: "text", text: " " });
+    expect(nodes[2]).toEqual({ type: "image", alt: "alt", destination: "assets/x.png" });
+
+    const spaced = parseInlineMarkdown('![foto](<assets/mi foto.png> "título")');
+    expect(spaced).toEqual([{ type: "image", alt: "foto", destination: "assets/mi foto.png" }]);
   });
 
   it("renderiza en DOM sin HTML inyectado y sin enlaces inseguros", () => {
@@ -208,5 +214,34 @@ describe("detección del rango activo en tablas", () => {
     expect(
       stateWithCursor(doc, doc.length).field(tablesField).size,
     ).toBeGreaterThan(0);
+  });
+
+  it("renderiza imágenes locales y remotas dentro de celdas y las actualiza al fijar la ruta del documento", () => {
+    const doc = "| Imagen | Remota |\n| --- | --- |\n| ![logo](assets/logo.png) | ![web](https://ejemplo.com/a.png) |\n\nfin";
+    const convert = (path: string) => `asset:${path}`;
+
+    // Sin documento guardado, la imagen local muestra marcador y la remota se renderiza como <img>.
+    const unsaved = stateWithCursor(doc, doc.length, imageSourceConverter.of(convert));
+    const [unsavedEntry] = decorationEntries(unsaved.field(tablesField), doc.length);
+    const unsavedDom = unsavedEntry?.value.spec.widget?.toDOM() as HTMLElement;
+
+    const unsavedCells = unsavedDom.querySelectorAll("td");
+    expect(unsavedCells[0]?.querySelector(".cm-lp-image-placeholder")?.getAttribute("title")).toContain(
+      t("editor.image.noDocument"),
+    );
+    const remoteImg = unsavedCells[1]?.querySelector("img.cm-lp-table-image") as HTMLImageElement | null;
+    expect(remoteImg?.getAttribute("src")).toBe("https://ejemplo.com/a.png");
+    expect(remoteImg?.alt).toBe("web");
+
+    // Al guardar/fijar la ruta del documento, la tabla reconstruye el widget con la imagen local resuelta.
+    const saved = unsaved.update({
+      effects: setDocumentPathEffect.of("C:\\Users\\Ana\\Notas\\doc.md"),
+    }).state;
+    const [savedEntry] = decorationEntries(saved.field(tablesField), doc.length);
+    const savedDom = savedEntry?.value.spec.widget?.toDOM() as HTMLElement;
+    const localImg = savedDom.querySelector("td img.cm-lp-table-image") as HTMLImageElement | null;
+
+    expect(localImg?.getAttribute("src")).toBe("asset:C:\\Users\\Ana\\Notas\\assets\\logo.png");
+    expect(localImg?.alt).toBe("logo");
   });
 });

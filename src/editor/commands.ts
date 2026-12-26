@@ -16,6 +16,7 @@ import {
 } from "@codemirror/state";
 import type { EditorView, KeyBinding } from "@codemirror/view";
 import { t } from "../i18n";
+import { parseAlignment, parseGfmTable, type ColumnAlignment } from "./livePreview/tables";
 
 export interface CommandTarget {
   state: EditorState;
@@ -37,6 +38,8 @@ export interface ActiveFormatState {
   taskList: boolean;
   blockquote: boolean;
   codeBlock: boolean;
+  inTable: boolean;
+  tableAlignment: ColumnAlignment | null;
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -189,6 +192,7 @@ export function toggleHeading(target: CommandTarget, level: number): boolean {
     return false;
   }
 
+  const insertedPrefixByLine = new Map<number, number>();
   const specs = [...lineNumbers]
     .sort((a, b) => a - b)
     .map((number) => {
@@ -197,10 +201,12 @@ export function toggleHeading(target: CommandTarget, level: number): boolean {
       if (match && match[1]?.length === level) {
         return { from: line.from, to: line.from + match[0].length, insert: "" };
       }
+      const prefix = `${"#".repeat(level)} `;
+      insertedPrefixByLine.set(number, prefix.length);
       return {
         from: line.from,
         to: line.from + (match ? match[0].length : 0),
-        insert: `${"#".repeat(level)} `,
+        insert: prefix,
       };
     });
 
@@ -209,10 +215,26 @@ export function toggleHeading(target: CommandTarget, level: number): boolean {
     return false;
   }
 
+  const mappedSelection = state.selection.map(changes, 1);
+  const adjustedRanges = mappedSelection.ranges.map((range, index) => {
+    const original = state.selection.ranges[index];
+    if (!original || !range.empty) {
+      return range;
+    }
+    const lineNumber = state.doc.lineAt(original.head).number;
+    const prefixLength = insertedPrefixByLine.get(lineNumber);
+    if (!prefixLength) {
+      return range;
+    }
+    const newLineStart = changes.mapPos(state.doc.line(lineNumber).from, -1);
+    const minPos = newLineStart + prefixLength;
+    return range.head < minPos ? EditorSelection.cursor(minPos) : range;
+  });
+
   dispatch(
     state.update({
       changes,
-      selection: state.selection.map(changes),
+      selection: EditorSelection.create(adjustedRanges, mappedSelection.mainIndex),
       scrollIntoView: true,
       userEvent: "input",
     }),
@@ -260,7 +282,7 @@ export const setParagraph: EditorCommand = (target) => {
   dispatch(
     state.update({
       changes,
-      selection: state.selection.map(changes),
+      selection: state.selection.map(changes, 1),
       scrollIntoView: true,
       userEvent: "input",
     }),
@@ -558,10 +580,10 @@ export function insertImageMarkdown(
   }
 
   const { from, to } = state.selection.main;
-  const selected = state.sliceDoc(from, to).replace(/[[\]]/g, "").trim();
+  const selected = state.sliceDoc(from, to).replace(/[[\]|]/g, "").trim();
   const safeAlt =
     selected ||
-    (fallbackAlt ?? "").replace(/[[\]]/g, "").trim() ||
+    (fallbackAlt ?? "").replace(/[[\]|]/g, "").trim() ||
     t("editor.image.alt");
   const destination = /\s/.test(relativePath) ? `<${relativePath}>` : relativePath;
   const insert = `![${safeAlt}](${destination})`;
@@ -585,6 +607,186 @@ export function runUndo(view: EditorView): boolean {
 /** Ejecuta rehacer en la vista de CodeMirror. */
 export function runRedo(view: EditorView): boolean {
   return redo(view);
+}
+
+interface TableColumnContext {
+  delimiterLineFrom: number;
+  delimiterLineTo: number;
+  delimiterLineText: string;
+  columnIndex: number;
+  columnCount: number;
+  alignment: ColumnAlignment;
+}
+
+function columnIndexAtOffset(
+  lineText: string,
+  offsetInLine: number,
+  columnCount: number,
+): number {
+  const leadingSpaces = lineText.length - lineText.trimStart().length;
+  const hasLeadingPipe = lineText[leadingSpaces] === "|";
+  const scanStart = hasLeadingPipe ? leadingSpaces + 1 : leadingSpaces;
+  const clampedOffset = Math.max(0, Math.min(offsetInLine, lineText.length));
+
+  let column = 0;
+  for (let i = scanStart; i < clampedOffset; i++) {
+    const ch = lineText[i];
+    if (ch === "\\" && lineText[i + 1] === "|") {
+      i += 1;
+      continue;
+    }
+    if (ch === "|") {
+      column += 1;
+    }
+  }
+
+  return Math.max(0, Math.min(column, columnCount - 1));
+}
+
+function findTableColumnContext(state: EditorState, pos: number): TableColumnContext | null {
+  const tree = syntaxTree(state);
+  const findTableNode = (side: -1 | 1) => {
+    let node: ReturnType<typeof tree.resolveInner> | null = tree.resolveInner(pos, side);
+    while (node && node.name !== "Table") {
+      node = node.parent;
+    }
+    return node;
+  };
+
+  const tableNode = findTableNode(-1) ?? findTableNode(1);
+  if (!tableNode) {
+    return null;
+  }
+
+  const table = parseGfmTable(state.sliceDoc(tableNode.from, tableNode.to));
+  if (!table || table.columnCount === 0) {
+    return null;
+  }
+
+  const firstLine = state.doc.lineAt(tableNode.from);
+  if (firstLine.number + 1 > state.doc.lines) {
+    return null;
+  }
+  const delimiterLine = state.doc.line(firstLine.number + 1);
+  if (delimiterLine.from > tableNode.to) {
+    return null;
+  }
+
+  const currentLine = state.doc.lineAt(pos);
+  const columnIndex = columnIndexAtOffset(
+    currentLine.text,
+    pos - currentLine.from,
+    table.columnCount,
+  );
+  const alignment = table.alignments[columnIndex] ?? "none";
+
+  return {
+    delimiterLineFrom: delimiterLine.from,
+    delimiterLineTo: delimiterLine.to,
+    delimiterLineText: delimiterLine.text,
+    columnIndex,
+    columnCount: table.columnCount,
+    alignment,
+  };
+}
+
+function formatDelimiterCell(alignment: ColumnAlignment): string {
+  switch (alignment) {
+    case "left":
+      return ":---";
+    case "center":
+      return ":---:";
+    case "right":
+      return "---:";
+    case "none":
+    default:
+      return "---";
+  }
+}
+
+function rewriteDelimiterColumn(
+  delimiterLineText: string,
+  columnIndex: number,
+  nextAlignment: ColumnAlignment,
+): string | null {
+  const leadingSpacesMatch = /^[ \t]*/.exec(delimiterLineText);
+  const leadingSpaces = leadingSpacesMatch?.[0] ?? "";
+  const trimmed = delimiterLineText.trim();
+  const hasLeadingPipe = trimmed.startsWith("|");
+  const hasTrailingPipe = trimmed.endsWith("|");
+
+  let inner = trimmed;
+  if (hasLeadingPipe) {
+    inner = inner.slice(1);
+  }
+  if (hasTrailingPipe) {
+    inner = inner.slice(0, -1);
+  }
+
+  const rawCells = inner.split("|");
+  if (columnIndex < 0 || columnIndex >= rawCells.length) {
+    return null;
+  }
+
+  const targetCell = rawCells[columnIndex] ?? "";
+  if (parseAlignment(targetCell) === null) {
+    return null;
+  }
+
+  const formatted = formatDelimiterCell(nextAlignment);
+  rawCells[columnIndex] = ` ${formatted} `;
+
+  const joined = rawCells.join("|");
+  const prefix = hasLeadingPipe ? "|" : "";
+  const suffix = hasTrailingPipe ? "|" : "";
+  return `${leadingSpaces}${prefix}${joined}${suffix}`;
+}
+
+/**
+ * Aplica (o alterna a sin alineación si ya está activa) la alineación GFM
+ * (`:---`, `:---:`, `---:`) a la columna actual de la tabla donde está el cursor.
+ * Devuelve `false` si el cursor no está dentro de una tabla GFM válida.
+ */
+export function setTableColumnAlignment(
+  target: CommandTarget,
+  alignment: Exclude<ColumnAlignment, "none">,
+): boolean {
+  const { state, dispatch } = target;
+  if (!dispatch) {
+    return false;
+  }
+
+  const context = findTableColumnContext(state, state.selection.main.head);
+  if (!context) {
+    return false;
+  }
+
+  const nextAlignment: ColumnAlignment =
+    context.alignment === alignment ? "none" : alignment;
+  const rewritten = rewriteDelimiterColumn(
+    context.delimiterLineText,
+    context.columnIndex,
+    nextAlignment,
+  );
+  if (rewritten === null || rewritten === context.delimiterLineText) {
+    return false;
+  }
+
+  const changes = state.changes({
+    from: context.delimiterLineFrom,
+    to: context.delimiterLineTo,
+    insert: rewritten,
+  });
+
+  dispatch(
+    state.update({
+      changes,
+      selection: state.selection.map(changes, 1),
+      scrollIntoView: true,
+      userEvent: "input",
+    }),
+  );
+  return true;
 }
 
 /** Calcula qué estilos y bloques están activos en la posición actual del cursor. */
@@ -655,6 +857,8 @@ export function getActiveFormatState(state: EditorState): ActiveFormatState {
     }
   }
 
+  const tableContext = findTableColumnContext(state, main.head);
+
   return {
     headingLevel,
     bold,
@@ -667,6 +871,8 @@ export function getActiveFormatState(state: EditorState): ActiveFormatState {
     taskList: listInfo.kind === "task",
     blockquote,
     codeBlock,
+    inTable: tableContext !== null,
+    tableAlignment: tableContext?.alignment ?? null,
     canUndo: undoDepth(state) > 0,
     canRedo: redoDepth(state) > 0,
   };

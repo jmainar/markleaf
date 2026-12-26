@@ -14,7 +14,15 @@ import { StateField, type EditorState, type Range } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { t } from "../../i18n";
+import { documentPathOf } from "../documentInfo";
 import { isRangeActive } from "./activeRanges";
+import {
+  createImageElement,
+  createImagePlaceholder,
+  imageSourceConverter,
+  resolveImageSource,
+  type FileSourceConverter,
+} from "./images";
 import { toOpenableUrl } from "./inlineMarks";
 
 export type ColumnAlignment = "left" | "center" | "right" | "none";
@@ -187,8 +195,16 @@ type InlineNode =
   | { type: "strong"; children: InlineNode[] }
   | { type: "em"; children: InlineNode[] }
   | { type: "del"; children: InlineNode[] }
-  | { type: "link"; href: string; children: InlineNode[] };
+  | { type: "link"; href: string; children: InlineNode[] }
+  | { type: "image"; alt: string; destination: string };
 
+/** Contexto opcional para resolver imágenes locales dentro de celdas de tabla. */
+export interface InlineRenderContext {
+  documentPath: string | null;
+  convertFileSrc: FileSourceConverter;
+}
+
+const IMAGE_INLINE_RE = /^!\[([^\]]*)\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/;
 const LINK_RE = /^\[([^\]]*)\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+"[^"]*")?\s*\)/;
 const AUTOLINK_RE = /^<((?:https?:\/\/)[^>\s]+)>/;
 const URL_RE = /^https?:\/\/[^\s<>()]+/;
@@ -222,7 +238,18 @@ export function parseInlineMarkdown(text: string): InlineNode[] {
   while (index < text.length) {
     const rest = text.slice(index);
 
-    // Las imágenes anidadas se dejan como texto.
+    const image = IMAGE_INLINE_RE.exec(rest);
+    if (image) {
+      flush();
+      nodes.push({
+        type: "image",
+        alt: image[1] ?? "",
+        destination: (image[2] ?? "").replace(/^<|>$/g, ""),
+      });
+      index += image[0].length;
+      continue;
+    }
+
     if (rest.startsWith("![")) {
       buffer += "![";
       index += 2;
@@ -310,7 +337,11 @@ export function parseInlineMarkdown(text: string): InlineNode[] {
 }
 
 /** Renderiza nodos inline en DOM (sin `innerHTML`, para evitar inyecciones). */
-export function renderInlineMarkdown(parent: HTMLElement, nodes: InlineNode[]): void {
+export function renderInlineMarkdown(
+  parent: HTMLElement,
+  nodes: InlineNode[],
+  context?: InlineRenderContext,
+): void {
   for (const node of nodes) {
     switch (node.type) {
       case "text":
@@ -328,7 +359,7 @@ export function renderInlineMarkdown(parent: HTMLElement, nodes: InlineNode[]): 
         const element = document.createElement(
           node.type === "strong" ? "strong" : node.type === "em" ? "em" : "del",
         );
-        renderInlineMarkdown(element, node.children);
+        renderInlineMarkdown(element, node.children, context);
         parent.append(element);
         break;
       }
@@ -341,8 +372,23 @@ export function renderInlineMarkdown(parent: HTMLElement, nodes: InlineNode[]): 
         } else {
           element.className = "cm-lp-link";
         }
-        renderInlineMarkdown(element, node.children);
+        renderInlineMarkdown(element, node.children, context);
         parent.append(element);
+        break;
+      }
+      case "image": {
+        const convert = context?.convertFileSrc ?? (() => null);
+        const resolved = resolveImageSource(
+          context?.documentPath ?? null,
+          node.destination,
+          convert,
+        );
+        const source = { ...resolved, alt: node.alt };
+        if (source.kind === "placeholder") {
+          parent.append(createImagePlaceholder(source));
+        } else {
+          parent.append(createImageElement(source, "cm-lp-table-image"));
+        }
         break;
       }
     }
@@ -353,12 +399,18 @@ class TableWidget extends WidgetType {
   constructor(
     private readonly preview: TablePreview,
     private readonly source: string,
+    private readonly documentPath: string | null,
+    private readonly convertFileSrc: FileSourceConverter,
   ) {
     super();
   }
 
   override eq(other: TableWidget): boolean {
-    return other instanceof TableWidget && other.source === this.source;
+    return (
+      other instanceof TableWidget &&
+      other.source === this.source &&
+      other.documentPath === this.documentPath
+    );
   }
 
   override toDOM(): HTMLElement {
@@ -416,7 +468,10 @@ class TableWidget extends WidgetType {
       if (alignment !== "none") {
         cell.style.textAlign = alignment;
       }
-      renderInlineMarkdown(cell, parseInlineMarkdown(cells[column] ?? ""));
+      renderInlineMarkdown(cell, parseInlineMarkdown(cells[column] ?? ""), {
+        documentPath: this.documentPath,
+        convertFileSrc: this.convertFileSrc,
+      });
       row.append(cell);
     }
   }
@@ -433,13 +488,20 @@ class TableWidget extends WidgetType {
 /** Convierte las tablas inactivas en decoraciones de bloque. */
 export function buildTableDecorations(state: EditorState): DecorationSet {
   const decorations: Range<Decoration>[] = [];
+  const documentPath = documentPathOf(state);
+  const convertFileSrc = state.facet(imageSourceConverter);
 
   for (const preview of computeTablePreview(state)) {
     decorations.push(
-      Decoration.replace({ widget: new TableWidget(preview, state.sliceDoc(preview.from, preview.to)), block: true }).range(
-        preview.from,
-        preview.to,
-      ),
+      Decoration.replace({
+        widget: new TableWidget(
+          preview,
+          state.sliceDoc(preview.from, preview.to),
+          documentPath,
+          convertFileSrc,
+        ),
+        block: true,
+      }).range(preview.from, preview.to),
     );
   }
 
@@ -452,9 +514,13 @@ export const tablesField = StateField.define<DecorationSet>({
     return buildTableDecorations(state);
   },
   update(value, transaction) {
+    const documentPathChanged =
+      (documentPathOf(transaction.startState) ?? null) !==
+      (documentPathOf(transaction.state) ?? null);
     if (
       transaction.docChanged ||
       transaction.selection ||
+      documentPathChanged ||
       syntaxTree(transaction.startState) !== syntaxTree(transaction.state)
     ) {
       return buildTableDecorations(transaction.state);
