@@ -10,11 +10,11 @@ describe("i18n", () => {
 
   it("resuelve claves anidadas con notación de punto", () => {
     expect(t("app.name")).toBe("markleaf");
-    expect(t("shell.headline")).toBe(es.shell.headline);
+    expect(t("editor.modeLive")).toBe(es.editor.modeLive);
     expect(t("common.loading")).toBe("Cargando…");
   });
 
   it("devuelve la propia clave si el texto no existe", () => {
-    expect(t("shell.inexistente" as MessageKey)).toBe("shell.inexistente");
+    expect(t("editor.inexistente" as MessageKey)).toBe("editor.inexistente");
   });
 });

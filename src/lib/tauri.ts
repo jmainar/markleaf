@@ -7,7 +7,20 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { message as showDialogMessage } from "@tauri-apps/plugin-dialog";
 import type { FileNode, SavedImage, Settings } from "../types/editor";
+
+/**
+ * Muestra un aviso al usuario. Usa el diálogo nativo de Tauri y, si no está
+ * disponible (navegador o pruebas), recurre a `window.alert`.
+ */
+export async function showMessage(text: string): Promise<void> {
+  try {
+    await showDialogMessage(text);
+  } catch {
+    window.alert(text);
+  }
+}
 
 /** Evento emitido por Rust cuando se intenta cerrar con cambios sin guardar. */
 export const CLOSE_REQUESTED_EVENT = "close-requested";

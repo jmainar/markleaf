@@ -1,5 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createEditor, type MarkleafEditor } from "./editor/createEditor";
+import { SAMPLE_DOCUMENT } from "./editor/sampleDocument";
 import { t } from "./i18n";
+import { SHORTCUTS, formatShortcut, modKeyLabel } from "./lib/shortcuts";
+import type { EditorMode } from "./types/editor";
 
 function LeafMark() {
   return (
@@ -19,9 +23,93 @@ function LeafMark() {
   );
 }
 
+const FORMAT_HINTS = [
+  { label: "editor.formatBold", shortcut: "Mod+B" },
+  { label: "editor.formatItalic", shortcut: "Mod+I" },
+  { label: "editor.formatStrikethrough", shortcut: "Mod+Shift+X" },
+  { label: "editor.formatCode", shortcut: "Mod+E" },
+  { label: "editor.formatLink", shortcut: "Mod+K" },
+] as const;
+
 /**
- * Shell minimalista de la Fase 1: cabecera, mensaje de bienvenida y pie.
- * El editor CodeMirror, la barra lateral y los ajustes llegan en fases posteriores.
+ * EditorHost temporal de la Fase 3: monta CodeMirror con un documento de
+ * ejemplo y permite alternar entre Live Preview y código fuente.
+ * En la Fase 5 se conectará al archivo abierto y a los ajustes.
+ */
+function EditorHost() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<MarkleafEditor | null>(null);
+  const [mode, setMode] = useState<EditorMode>("live");
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+
+    const editor = createEditor({
+      parent: container,
+      initialContent: SAMPLE_DOCUMENT,
+      onModeChange: setMode,
+    });
+    editorRef.current = editor;
+
+    return () => {
+      editor.destroy();
+      editorRef.current = null;
+    };
+  }, []);
+
+  const modeLabel = mode === "live" ? t("editor.modeLive") : t("editor.modeSource");
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--color-border)] px-6 py-2 text-xs text-[var(--color-text-muted)]">
+        <button
+          type="button"
+          onClick={() => editorRef.current?.toggleMode()}
+          aria-label={t("editor.toggleMode")}
+          className="flex items-center gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1 text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)]"
+        >
+          <span className="font-medium">{modeLabel}</span>
+          <kbd className="font-mono text-[0.7rem] text-[var(--color-text-muted)]">
+            {formatShortcut(SHORTCUTS.toggleEditorMode)}
+          </kbd>
+        </button>
+
+        <span className="flex items-center gap-1">
+          {t("editor.hintMode")}
+          <kbd className="font-mono">{formatShortcut(SHORTCUTS.toggleEditorMode)}</kbd>
+        </span>
+
+        <span className="flex items-center gap-1">
+          {t("editor.hintLink")}
+          <kbd className="font-mono">{modKeyLabel()}+clic</kbd>
+        </span>
+
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {t("editor.hintFormat")}
+          {FORMAT_HINTS.map((hint) => (
+            <span key={hint.shortcut} className="flex items-center gap-1">
+              {t(hint.label)}
+              <kbd className="font-mono">{formatShortcut(hint.shortcut)}</kbd>
+            </span>
+          ))}
+        </span>
+      </div>
+
+      <div
+        ref={containerRef}
+        data-testid="editor-host"
+        className="min-h-0 flex-1 overflow-hidden"
+      />
+    </div>
+  );
+}
+
+/**
+ * Shell de la aplicación: cabecera, editor y pie.
+ * La barra lateral, la búsqueda rápida y los ajustes llegan en la Fase 5.
  */
 export default function App() {
   useEffect(() => {
@@ -29,8 +117,8 @@ export default function App() {
   }, []);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--color-bg)] font-sans text-[var(--color-text)]">
-      <header className="flex items-center justify-between gap-4 border-b border-[var(--color-border)] px-6 py-4">
+    <div className="flex h-screen flex-col bg-[var(--color-bg)] font-sans text-[var(--color-text)]">
+      <header className="flex items-center justify-between gap-4 border-b border-[var(--color-border)] px-6 py-3">
         <div className="flex items-center gap-2.5">
           <LeafMark />
           <h1 className="text-base font-semibold tracking-tight">{t("app.name")}</h1>
@@ -40,24 +128,9 @@ export default function App() {
         </span>
       </header>
 
-      <main className="flex flex-1 items-center justify-center px-6 py-12">
-        <section className="w-full max-w-2xl">
-          <p className="mb-3 text-xs font-medium uppercase tracking-[0.18em] text-[var(--color-accent)]">
-            {t("app.tagline")}
-          </p>
-          <h2 className="font-serif text-3xl leading-tight text-balance sm:text-4xl">
-            {t("shell.headline")}
-          </h2>
-          <p className="mt-4 max-w-xl text-base leading-relaxed text-[var(--color-text-muted)]">
-            {t("shell.description")}
-          </p>
-          <p className="mt-6 max-w-xl rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 text-sm leading-relaxed text-[var(--color-text-muted)]">
-            {t("shell.upcoming")}
-          </p>
-        </section>
-      </main>
+      <EditorHost />
 
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] px-6 py-3 text-xs text-[var(--color-text-muted)]">
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] px-6 py-2 text-xs text-[var(--color-text-muted)]">
         <span>{t("shell.footer")}</span>
         <span>{t("shell.language")}</span>
       </footer>

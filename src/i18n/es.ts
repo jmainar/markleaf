@@ -11,14 +11,37 @@ export const es = {
     title: "markleaf — Editor Markdown WYSIWYG",
   },
   shell: {
-    phaseBadge: "Fase 1 · Base",
-    headline: "Escribe Markdown con la claridad de un documento.",
-    description:
-      "markleaf es un editor de escritorio para escribir Markdown en modo visual, sin perder nunca el control del archivo original.",
-    upcoming:
-      "La base ya está lista: Tauri v2, React, TypeScript, Tailwind CSS y las pruebas. El editor, la barra lateral y los ajustes llegarán en las siguientes fases.",
-    footer: "Tauri v2 · React · TypeScript · Tailwind CSS",
+    phaseBadge: "Fase 3 · Editor",
+    footer: "Tauri v2 · React · TypeScript · Tailwind CSS · CodeMirror 6",
     language: "Idioma: Español",
+  },
+  editor: {
+    modeLive: "Live Preview",
+    modeSource: "Código fuente",
+    toggleMode: "Alternar entre Live Preview y código fuente",
+    hintMode: "Cambia de modo con",
+    hintLink: "Abre enlaces con",
+    hintFormat: "Formato",
+    formatBold: "Negrita",
+    formatItalic: "Cursiva",
+    formatStrikethrough: "Tachado",
+    formatCode: "Código",
+    formatLink: "Enlace",
+    table: "Tabla Markdown. Haz clic para editar su texto fuente",
+    image: {
+      alt: "imagen",
+      unavailable: "Imagen no disponible",
+      noDocument: "Guarda el documento para previsualizar las imágenes locales",
+    },
+    footnote: "Nota al pie",
+    pasteImage: {
+      unsaved:
+        "Guarda el documento antes de pegar una imagen: así se podrá crear la carpeta assets/ junto al archivo.",
+      error: "No se pudo guardar la imagen pegada:",
+    },
+    taskCheckbox: "Casilla de tarea",
+    codeLanguage: "Lenguaje del bloque de código",
+    linkPlaceholder: "url",
   },
   common: {
     loading: "Cargando…",
