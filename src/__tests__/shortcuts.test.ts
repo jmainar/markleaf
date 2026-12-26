@@ -38,6 +38,11 @@ describe("shortcuts", () => {
     expect(formatShortcut("Mod+Shift+S", true)).toBe("Cmd+Shift+S");
     expect(formatShortcut(SHORTCUTS.toggleEditorMode, true)).toBe("Cmd+/");
     expect(formatShortcut(SHORTCUTS.openFolder, false)).toBe("Ctrl+Shift+O");
+    expect(formatShortcut(SHORTCUTS.toggleSidebar, false)).toBe("Ctrl+Shift+B");
+    expect(formatShortcut(SHORTCUTS.toggleSidebar, true)).toBe("Cmd+Shift+B");
+    expect(formatShortcut(SHORTCUTS.settings, true)).toBe("Cmd+,");
+    // `Mod+B` queda reservado para Negrita en el editor.
+    expect(SHORTCUTS.toggleSidebar).not.toBe("Mod+B");
   });
 
   it("compara atajos con los modificadores exactos en Windows/Linux", () => {

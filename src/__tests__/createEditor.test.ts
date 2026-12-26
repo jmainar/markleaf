@@ -143,4 +143,34 @@ describe("createEditor", () => {
     withPath.destroy();
     parent.remove();
   });
+
+  it("abre el panel de búsqueda/reemplazo con etiquetas en español y salta a una posición", () => {
+    const parent = document.createElement("div");
+    document.body.append(parent);
+    const editor = createEditor({
+      parent,
+      initialContent: "# Inicio\n\nTexto buscable\n\n## Sección",
+    });
+
+    editor.openSearch();
+    const panel = parent.querySelector(".cm-search");
+    expect(panel).not.toBeNull();
+    expect(panel?.querySelector("input[name='search']")?.getAttribute("placeholder")).toBe(
+      "Buscar",
+    );
+    expect(panel?.querySelector("input[name='replace']")?.getAttribute("placeholder")).toBe(
+      "Reemplazar",
+    );
+    expect(panel?.textContent).toContain("reemplazar todo");
+
+    editor.openReplace();
+    expect(document.activeElement).toBe(panel?.querySelector("input[name='replace']"));
+
+    const targetPos = editor.view.state.doc.toString().indexOf("## Sección");
+    editor.scrollToPosition(targetPos);
+    expect(editor.view.state.selection.main.head).toBe(targetPos);
+
+    editor.destroy();
+    parent.remove();
+  });
 });

@@ -228,3 +228,66 @@ export function toAssetsRelativePath(fileName: string): string {
   const safeName = normalizeSlashes(fileName).split("/").filter(Boolean).pop() ?? "";
   return safeName.length > 0 ? `assets/${safeName}` : "assets/";
 }
+
+/**
+ * Une un directorio base con uno o varios segmentos hijos conservando el estilo
+ * de separadores de la base (Windows con `\`, POSIX con `/`).
+ */
+export function joinPath(directory: string, ...parts: string[]): string {
+  const base = parsePath(directory);
+  const extraSegments = parts.flatMap((part) =>
+    normalizeForParsing(part)
+      .split("/")
+      .filter((segment) => segment.length > 0),
+  );
+  return formatParsedPath(base, resolveSegments(base, [...base.segments, ...extraSegments]));
+}
+
+/**
+ * Normaliza una ruta para comparaciones de igualdad y deduplicación
+ * (insensible a separadores `/` vs `\` y a mayúsculas en rutas Windows).
+ */
+export function normalizePathKey(filePath: string): string {
+  const parsed = parsePath(filePath);
+  const resolved = resolveSegments(parsed, parsed.segments);
+  const joined = `${parsed.root}${resolved.join("/")}`;
+  if (parsed.kind === "windows-drive" || parsed.kind === "windows-unc") {
+    return joined.toLowerCase();
+  }
+  return joined;
+}
+
+/**
+ * Devuelve la ruta de `filePath` relativa a `folderPath` con separadores `/`
+ * cuando `filePath` está dentro de `folderPath`; en caso contrario devuelve `null`.
+ */
+export function relativeToFolder(folderPath: string, filePath: string): string | null {
+  const folder = parsePath(folderPath);
+  const file = parsePath(filePath);
+  if (folder.kind !== file.kind) {
+    return null;
+  }
+
+  const caseInsensitive = folder.kind === "windows-drive" || folder.kind === "windows-unc";
+  const folderRoot = caseInsensitive ? folder.root.toLowerCase() : folder.root;
+  const fileRoot = caseInsensitive ? file.root.toLowerCase() : file.root;
+  if (folderRoot !== fileRoot) {
+    return null;
+  }
+
+  const folderSegs = resolveSegments(folder, folder.segments);
+  const fileSegs = resolveSegments(file, file.segments);
+  if (fileSegs.length <= folderSegs.length) {
+    return null;
+  }
+
+  for (let i = 0; i < folderSegs.length; i++) {
+    const a = folderSegs[i] ?? "";
+    const b = fileSegs[i] ?? "";
+    if (caseInsensitive ? a.toLowerCase() !== b.toLowerCase() : a !== b) {
+      return null;
+    }
+  }
+
+  return fileSegs.slice(folderSegs.length).join("/");
+}

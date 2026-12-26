@@ -12,10 +12,11 @@ export const SHORTCUTS = {
   openFile: "Mod+O",
   openFolder: "Mod+Shift+O",
   quickOpen: "Mod+P",
-  toggleSidebar: "Mod+B",
+  toggleSidebar: "Mod+Shift+B",
   toggleEditorMode: "Mod+/",
   find: "Mod+F",
   replace: "Mod+H",
+  settings: "Mod+,",
 } as const;
 
 export type ShortcutAction = keyof typeof SHORTCUTS;

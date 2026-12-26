@@ -1,10 +1,9 @@
 /**
  * Tema de CodeMirror sincronizado con las variables CSS de `global.css`.
  *
- * Todos los colores se leen de variables CSS (`--color-*`), de modo que el
- * tema claro/oscuro cambia solo con `prefers-color-scheme`, sin JavaScript.
- * Las variables `--editor-font-size` y `--editor-line-width` las fijarán los
- * ajustes de la Fase 5.
+ * Todos los colores y medidas tipográficas se leen de variables CSS
+ * (`--color-*`, `--editor-font-family`, `--editor-font-size`, `--editor-line-width`),
+ * de modo que el tema claro/oscuro y los ajustes del usuario se aplican en caliente.
  */
 
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
@@ -12,19 +11,19 @@ import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 
-/** Estilos del editor y de las clases del Live Preview (`cm-lp-*`). */
+/** Estilos del editor, panel de búsqueda/reemplazo y clases del Live Preview (`cm-lp-*`). */
 export const markleafTheme = EditorView.theme({
   "&": {
     height: "100%",
     backgroundColor: "var(--color-bg)",
     color: "var(--color-text)",
-    fontSize: "var(--editor-font-size, 1rem)",
+    fontSize: "var(--editor-font-size, 16px)",
   },
   "&.cm-focused": {
     outline: "none",
   },
   ".cm-scroller": {
-    fontFamily: "var(--font-sans)",
+    fontFamily: "var(--editor-font-family, var(--font-sans))",
     lineHeight: "1.7",
     overflow: "auto",
   },
@@ -32,7 +31,9 @@ export const markleafTheme = EditorView.theme({
     caretColor: "var(--color-accent)",
     padding: "2rem 1.5rem 4rem",
     margin: "0 auto",
-    maxWidth: "var(--editor-line-width, 46rem)",
+    width: "100%",
+    maxWidth: "var(--editor-line-width, 720px)",
+    boxSizing: "border-box",
   },
   ".cm-line": {
     padding: "0",
@@ -50,6 +51,113 @@ export const markleafTheme = EditorView.theme({
   },
   ".cm-placeholder": {
     color: "var(--color-text-muted)",
+  },
+
+  // Panel de búsqueda y reemplazo (`@codemirror/search`)
+  ".cm-panels": {
+    backgroundColor: "var(--color-surface)",
+    color: "var(--color-text)",
+    borderColor: "var(--color-border)",
+    fontFamily: "var(--font-sans)",
+    fontSize: "0.8125rem",
+  },
+  ".cm-panels.cm-panels-top": {
+    borderBottom: "1px solid var(--color-border)",
+  },
+  ".cm-panels.cm-panels-bottom": {
+    borderTop: "1px solid var(--color-border)",
+  },
+  ".cm-panel.cm-search": {
+    padding: "0.5rem 2.25rem 0.55rem 0.85rem",
+    backgroundColor: "var(--color-surface)",
+    color: "var(--color-text)",
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: "0.35rem 0.45rem",
+  },
+  ".cm-panel.cm-search br": {
+    flexBasis: "100%",
+    height: "0",
+    margin: "0",
+  },
+  ".cm-panel.cm-search input, .cm-panel.cm-search button, .cm-panel.cm-search label": {
+    margin: "0",
+  },
+  ".cm-panel .cm-textfield": {
+    backgroundColor: "var(--color-bg)",
+    color: "var(--color-text)",
+    border: "1px solid var(--color-border)",
+    borderRadius: "0.375rem",
+    padding: "0.25rem 0.55rem",
+    fontSize: "0.8125rem",
+    fontFamily: "var(--font-sans)",
+    minWidth: "12rem",
+    outline: "none",
+  },
+  ".cm-panel .cm-textfield:focus": {
+    borderColor: "var(--color-accent)",
+  },
+  ".cm-panel .cm-button": {
+    backgroundImage: "none",
+    backgroundColor: "var(--color-bg)",
+    color: "var(--color-text)",
+    border: "1px solid var(--color-border)",
+    borderRadius: "0.375rem",
+    padding: "0.25rem 0.6rem",
+    fontSize: "0.75rem",
+    fontFamily: "var(--font-sans)",
+    cursor: "pointer",
+    textTransform: "capitalize",
+  },
+  ".cm-panel .cm-button:hover": {
+    backgroundColor: "var(--color-surface-hover)",
+    borderColor: "var(--color-accent)",
+  },
+  ".cm-panel.cm-search label": {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "0.3rem",
+    color: "var(--color-text-muted)",
+    fontSize: "0.75rem",
+    cursor: "pointer",
+    userSelect: "none",
+  },
+  ".cm-panel.cm-search input[type=checkbox]": {
+    accentColor: "var(--color-accent)",
+    cursor: "pointer",
+  },
+  ".cm-panel.cm-search [name=close]": {
+    position: "absolute",
+    top: "0.4rem",
+    right: "0.5rem",
+    width: "1.5rem",
+    height: "1.5rem",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: "0.375rem",
+    color: "var(--color-text-muted)",
+    cursor: "pointer",
+    fontSize: "1rem",
+    lineHeight: "1",
+  },
+  ".cm-panel.cm-search [name=close]:hover": {
+    backgroundColor: "var(--color-surface-hover)",
+    color: "var(--color-text)",
+  },
+  ".cm-panel.cm-goto-line": {
+    padding: "0.45rem 0.85rem",
+    backgroundColor: "var(--color-surface)",
+    color: "var(--color-text)",
+  },
+  ".cm-searchMatch": {
+    backgroundColor: "var(--color-search-match)",
+    borderRadius: "2px",
+  },
+  ".cm-searchMatch.cm-searchMatch-selected": {
+    backgroundColor: "var(--color-search-match-selected)",
+    outline: "1px solid var(--color-accent)",
   },
 
   // Marcas en línea
@@ -149,7 +257,7 @@ export const markleafTheme = EditorView.theme({
   ".cm-lp-table": {
     borderCollapse: "collapse",
     fontSize: "0.95em",
-    fontFamily: "var(--font-sans)",
+    fontFamily: "var(--editor-font-family, var(--font-sans))",
   },
   ".cm-lp-table th, .cm-lp-table td": {
     border: "1px solid var(--color-border)",

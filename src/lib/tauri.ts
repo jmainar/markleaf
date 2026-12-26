@@ -7,8 +7,21 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { message as showDialogMessage } from "@tauri-apps/plugin-dialog";
+import {
+  message as showDialogMessage,
+  open as openDialog,
+  save as saveDialog,
+} from "@tauri-apps/plugin-dialog";
+import { t } from "../i18n";
 import type { FileNode, SavedImage, Settings } from "../types/editor";
+
+/** Resultado de la confirmación ante cambios sin guardar. */
+export type UnsavedChangesChoice = "save" | "discard" | "cancel";
+
+/** `true` si el código corre dentro del WebView de Tauri. */
+export function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
 
 /**
  * Muestra un aviso al usuario. Usa el diálogo nativo de Tauri y, si no está
@@ -19,6 +32,84 @@ export async function showMessage(text: string): Promise<void> {
     await showDialogMessage(text);
   } catch {
     window.alert(text);
+  }
+}
+
+/** Abre el selector nativo para elegir un archivo Markdown. */
+export async function openMarkdownFileDialog(defaultPath?: string): Promise<string | null> {
+  const selected = await openDialog({
+    multiple: false,
+    directory: false,
+    defaultPath,
+    filters: [
+      {
+        name: t("document.markdownFilterName"),
+        extensions: ["md", "markdown"],
+      },
+    ],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+/** Abre el selector nativo para elegir una carpeta de trabajo. */
+export async function openFolderDialog(defaultPath?: string): Promise<string | null> {
+  const selected = await openDialog({
+    multiple: false,
+    directory: true,
+    defaultPath,
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+/** Abre el diálogo nativo «Guardar como» para un archivo Markdown. */
+export async function saveMarkdownFileDialog(defaultPath?: string): Promise<string | null> {
+  const selected = await saveDialog({
+    defaultPath,
+    filters: [
+      {
+        name: t("document.markdownFilterName"),
+        extensions: ["md", "markdown"],
+      },
+    ],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+/**
+ * Muestra el diálogo nativo de 3 botones (`Guardar` / `Descartar` / `Cancelar`)
+ * mediante `@tauri-apps/plugin-dialog`.
+ *
+ * Devuelve `null` si el plugin nativo no está disponible (por ejemplo, en el
+ * navegador o en pruebas sin mock de Tauri), para que la UI pueda mostrar su
+ * diálogo modal integrado.
+ */
+export async function confirmUnsavedChangesNative(
+  documentName: string,
+): Promise<UnsavedChangesChoice | null> {
+  const saveLabel = t("unsavedDialog.save");
+  const discardLabel = t("unsavedDialog.discard");
+  const cancelLabel = t("unsavedDialog.cancel");
+  const body = `${t("unsavedDialog.messagePrefix")}${documentName}${t("unsavedDialog.messageSuffix")}`;
+
+  try {
+    const result = await showDialogMessage(body, {
+      title: t("unsavedDialog.title"),
+      kind: "warning",
+      buttons: {
+        yes: saveLabel,
+        no: discardLabel,
+        cancel: cancelLabel,
+      },
+    });
+    if (result === saveLabel || result === "Yes") {
+      return "save";
+    }
+    if (result === discardLabel || result === "No") {
+      return "discard";
+    }
+    return "cancel";
+  } catch {
+    return null;
   }
 }
 
@@ -99,10 +190,8 @@ export function confirmCloseWindow(): Promise<void> {
  * Registra la confirmación de cierre con cambios sin guardar.
  *
  * `handler` debe devolver `true` para permitir el cierre o `false` para
- * cancelarlo (por ejemplo, tras mostrar el diálogo nativo Guardar / Descartar /
+ * cancelarlo (por ejemplo, tras mostrar el diálogo Guardar / Descartar /
  * Cancelar). Si el manejador lanza un error, la ventana permanece abierta.
- *
- * La integración completa con el estado del documento llega en la Fase 5.
  */
 export async function onCloseRequested(
   handler: () => boolean | Promise<boolean>,

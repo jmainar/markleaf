@@ -2,19 +2,27 @@
 
 /*
  * Tema de markleaf.
- * Claro por defecto; oscuro automático según la preferencia del sistema.
- * Todas las variables se consumen desde Tailwind como `var(--color-*)`.
+ * Claro por defecto; oscuro automático según la preferencia del sistema
+ * (`prefers-color-scheme`), y forzado en caliente mediante `data-theme="light" | "dark"`
+ * sobre `<html>`.
  */
 :root {
   color-scheme: light dark;
 
   --color-bg: #faf9f6;
   --color-surface: #ffffff;
+  --color-surface-hover: #f2efe8;
   --color-text: #1f2328;
   --color-text-muted: #5f6b66;
   --color-border: #e4e0d6;
   --color-accent: #2f6f4e;
   --color-accent-soft: #e6f0e9;
+  --color-danger: #b42318;
+  --color-backdrop: rgba(15, 20, 17, 0.42);
+  --color-shadow: 0 12px 32px rgba(15, 20, 17, 0.14);
+
+  --color-search-match: rgba(235, 189, 52, 0.34);
+  --color-search-match-selected: rgba(217, 119, 6, 0.45);
 
   --color-syntax-keyword: #8a3fa0;
   --color-syntax-string: #2f6f4e;
@@ -27,17 +35,32 @@
   --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+
+  --editor-font-family: var(--font-sans);
+  --editor-font-size: 16px;
+  --editor-line-width: 720px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --color-bg: #111411;
     --color-surface: #181c19;
+    --color-surface-hover: #212722;
     --color-text: #e8ebe6;
     --color-text-muted: #9ba59e;
     --color-border: #2a312c;
     --color-accent: #7fbf9a;
     --color-accent-soft: #1c2a22;
+    --color-danger: #f97066;
+    --color-backdrop: rgba(0, 0, 0, 0.62);
+    --color-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+
+    --color-search-match: rgba(127, 191, 154, 0.28);
+    --color-search-match-selected: rgba(234, 179, 8, 0.42);
 
     --color-syntax-keyword: #c99bd8;
     --color-syntax-string: #9ccfae;
@@ -49,11 +72,39 @@
   }
 }
 
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-bg: #111411;
+  --color-surface: #181c19;
+  --color-surface-hover: #212722;
+  --color-text: #e8ebe6;
+  --color-text-muted: #9ba59e;
+  --color-border: #2a312c;
+  --color-accent: #7fbf9a;
+  --color-accent-soft: #1c2a22;
+  --color-danger: #f97066;
+  --color-backdrop: rgba(0, 0, 0, 0.62);
+  --color-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+
+  --color-search-match: rgba(127, 191, 154, 0.28);
+  --color-search-match-selected: rgba(234, 179, 8, 0.42);
+
+  --color-syntax-keyword: #c99bd8;
+  --color-syntax-string: #9ccfae;
+  --color-syntax-comment: #7f8a83;
+  --color-syntax-number: #e0a36b;
+  --color-syntax-function: #86b4e6;
+  --color-syntax-type: #dcb47a;
+  --color-syntax-variable: #e8ebe6;
+}
+
 @layer base {
   html,
   body,
   #root {
     min-height: 100%;
+    height: 100%;
   }
 
   body {

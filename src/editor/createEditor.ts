@@ -9,6 +9,8 @@
  *   para resaltar bloques de código sin red.
  * - Un `Compartment` alterna al instante entre Live Preview y código fuente
  *   plano con `Mod-/`.
+ * - Búsqueda y reemplazo integrados con `@codemirror/search` (`Mod-f` / `Mod-h`)
+ *   y etiquetas traducidas vía `EditorState.phrases`.
  * - La ruta del documento (`documentPath`) permite resolver imágenes locales y
  *   guardar las imágenes pegadas en `assets/`.
  */
@@ -16,9 +18,15 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
-import { highlightSelectionMatches } from "@codemirror/search";
+import {
+  highlightSelectionMatches,
+  openSearchPanel,
+  search,
+  searchKeymap,
+} from "@codemirror/search";
 import {
   Compartment,
+  EditorSelection,
   EditorState,
   Prec,
   type Extension,
@@ -31,9 +39,11 @@ import {
   dropCursor,
   highlightSpecialChars,
   keymap,
+  placeholder,
   type KeyBinding,
   type ViewUpdate,
 } from "@codemirror/view";
+import { t } from "../i18n";
 import type { EditorMode } from "../types/editor";
 import { formattingKeymap } from "./commands";
 import { documentPathInit, documentPathOf, setDocumentPathEffect } from "./documentInfo";
@@ -60,13 +70,16 @@ export interface EditorOptions {
   initialMode?: EditorMode;
   /** Ruta del documento abierto; `null` si todavía no se ha guardado. */
   documentPath?: string | null;
+  /** Texto de marcador cuando el documento está vacío. */
+  placeholderText?: string;
   onChange?: (update: ViewUpdate) => void;
+  onSelectionChange?: (update: ViewUpdate) => void;
   onModeChange?: (mode: EditorMode) => void;
   /** Opciones del Live Preview (p. ej. conversor de rutas de imágenes). */
   livePreview?: LivePreviewOptions;
 }
 
-/** API mínima del editor que consume el `EditorHost`. */
+/** API mínima del editor que consume el shell de escritorio. */
 export interface MarkleafEditor {
   readonly view: EditorView;
   /** Texto completo con los saltos de línea originales del archivo. */
@@ -80,12 +93,58 @@ export interface MarkleafEditor {
   getMode(): EditorMode;
   setMode(mode: EditorMode): void;
   toggleMode(): EditorMode;
+  /** Abre el panel de búsqueda del documento (`Mod+F`). */
+  openSearch(): void;
+  /** Abre el panel de búsqueda enfocando el campo de reemplazo (`Mod+H`). */
+  openReplace(): void;
+  /** Coloca el cursor en `pos`, desplaza la vista hasta esa línea y enfoca el editor. */
+  scrollToPosition(pos: number): void;
   focus(): void;
   destroy(): void;
 }
 
+/** Abre el panel de búsqueda/reemplazo y enfoca el campo «Reemplazar». */
+export function openReplacePanel(view: EditorView): boolean {
+  openSearchPanel(view);
+  const replaceInput = view.dom.querySelector<HTMLInputElement>(
+    ".cm-search input[name='replace']",
+  );
+  if (replaceInput) {
+    replaceInput.focus();
+    replaceInput.select();
+  }
+  return true;
+}
+
+function searchPhrases(): Record<string, string> {
+  return {
+    Find: t("search.find"),
+    Replace: t("search.replace"),
+    next: t("search.next"),
+    previous: t("search.previous"),
+    all: t("search.all"),
+    "match case": t("search.matchCase"),
+    regexp: t("search.regexp"),
+    "by word": t("search.byWord"),
+    replace: t("search.replaceAction"),
+    "replace all": t("search.replaceAll"),
+    close: t("search.close"),
+    "current match": t("search.currentMatch"),
+    "on line": t("search.onLine"),
+    "replaced match on line $": t("search.replacedMatchOnLine"),
+    "replaced $ matches": t("search.replacedMatches"),
+    "Go to line": t("search.goToLine"),
+    go: t("search.go"),
+  };
+}
+
+const replaceKeymap: readonly KeyBinding[] = [
+  { key: "Mod-h", run: openReplacePanel, scope: "editor search-panel", preventDefault: true },
+];
+
 interface StateHooks {
   onChange?: (update: ViewUpdate) => void;
+  onSelectionChange?: (update: ViewUpdate) => void;
   toggleMode?: StateCommand;
 }
 
@@ -97,6 +156,7 @@ function buildState(
   context: {
     selection?: { anchor: number; head?: number };
     documentPath?: string | null;
+    placeholderText?: string;
     extensions?: Extension;
     livePreview?: LivePreviewOptions;
   } = {},
@@ -111,27 +171,33 @@ function buildState(
     extensions: [
       lineEndingsFor(content),
       documentPathInit(context.documentPath ?? null),
+      EditorState.phrases.of(searchPhrases()),
       history(),
       drawSelection(),
       dropCursor(),
       highlightSpecialChars(),
       EditorView.lineWrapping,
+      ...(context.placeholderText ? [placeholder(context.placeholderText)] : []),
       markdown({
         base: markdownLanguage,
         codeLanguages: languages,
         extensions: Footnotes,
       }),
       markleafEditorTheme(),
+      search({ top: true }),
       highlightSelectionMatches(),
-      keymap.of([...defaultKeymap, ...historyKeymap]),
+      keymap.of([...replaceKeymap, ...searchKeymap, ...defaultKeymap, ...historyKeymap]),
       Prec.highest(keymap.of([...modeKeymap, ...formattingKeymap])),
       imagePasteHandler(),
       modeCompartment.of(mode === "live" ? livePreview(context.livePreview) : []),
-      ...(hooks.onChange
+      ...(hooks.onChange || hooks.onSelectionChange
         ? [
             EditorView.updateListener.of((update) => {
               if (update.docChanged) {
                 hooks.onChange?.(update);
+              }
+              if (update.docChanged || update.selectionSet) {
+                hooks.onSelectionChange?.(update);
               }
             }),
           ]
@@ -146,14 +212,20 @@ function buildState(
  * solo necesitan el estado).
  */
 export function createEditorState(options: EditorStateOptions): EditorState {
-  return buildState(options.content, options.mode ?? "live", new Compartment(), {
-    onChange: options.onChange,
-    toggleMode: undefined,
-  }, {
-    selection: options.selection,
-    extensions: options.extensions,
-    livePreview: options.livePreview,
-  });
+  return buildState(
+    options.content,
+    options.mode ?? "live",
+    new Compartment(),
+    {
+      onChange: options.onChange,
+      toggleMode: undefined,
+    },
+    {
+      selection: options.selection,
+      extensions: options.extensions,
+      livePreview: options.livePreview,
+    },
+  );
 }
 
 /** Crea la vista de CodeMirror y devuelve el API del editor de markleaf. */
@@ -184,12 +256,17 @@ export function createEditor(options: EditorOptions): MarkleafEditor {
   const toggleMode: StateCommand = (target) =>
     applyMode(mode === "live" ? "source" : "live", target);
 
-  const hooks: StateHooks = { onChange: options.onChange, toggleMode };
+  const hooks: StateHooks = {
+    onChange: options.onChange,
+    onSelectionChange: options.onSelectionChange,
+    toggleMode,
+  };
 
   const view = new EditorView({
     parent: options.parent,
     state: buildState(options.initialContent ?? "", mode, modeCompartment, hooks, {
       documentPath,
+      placeholderText: options.placeholderText,
       livePreview: options.livePreview,
     }),
   });
@@ -206,6 +283,7 @@ export function createEditor(options: EditorOptions): MarkleafEditor {
       view.setState(
         buildState(text, mode, modeCompartment, hooks, {
           documentPath,
+          placeholderText: options.placeholderText,
           livePreview: options.livePreview,
         }),
       );
@@ -222,6 +300,21 @@ export function createEditor(options: EditorOptions): MarkleafEditor {
     toggleMode: () => {
       toggleMode(viewTarget());
       return mode;
+    },
+    openSearch: () => {
+      openSearchPanel(view);
+    },
+    openReplace: () => {
+      openReplacePanel(view);
+    },
+    scrollToPosition: (pos) => {
+      const clamped = Math.max(0, Math.min(pos, view.state.doc.length));
+      view.dispatch({
+        selection: EditorSelection.cursor(clamped),
+        effects: EditorView.scrollIntoView(clamped, { y: "center" }),
+        userEvent: "select",
+      });
+      view.focus();
     },
     focus: () => view.focus(),
     destroy: () => view.destroy(),

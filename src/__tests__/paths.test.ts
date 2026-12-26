@@ -4,7 +4,10 @@ import {
   dirname,
   isAbsolutePath,
   isExternalUrl,
+  joinPath,
+  normalizePathKey,
   normalizeSlashes,
+  relativeToFolder,
   resolveAssetPath,
   resolveRelativePath,
   toAssetsRelativePath,
@@ -201,5 +204,25 @@ describe("paths: assets/", () => {
     expect(resolveAssetPath(markdown, relative)).toBe(
       "C:\\Usuarios\\Ana María\\Mis Notas\\assets\\imagen-20260102-030405.png",
     );
+  });
+});
+
+describe("paths: joinPath, normalizePathKey y relativeToFolder", () => {
+  it("une rutas respetando el separador de la carpeta base", () => {
+    expect(joinPath("C:\\notas", "docs", "guia.md")).toBe("C:\\notas\\docs\\guia.md");
+    expect(joinPath("/home/ana/notas", "guia.md")).toBe("/home/ana/notas/guia.md");
+  });
+
+  it("normaliza claves para deduplicar rutas Windows y POSIX", () => {
+    expect(normalizePathKey("C:\\Notas\\Guía.md")).toBe(normalizePathKey("c:/notas/guía.md"));
+    expect(normalizePathKey("/home/Ana/a.md")).not.toBe(normalizePathKey("/home/ana/a.md"));
+  });
+
+  it("calcula la ruta relativa a una carpeta abierta o null si está fuera", () => {
+    expect(relativeToFolder("C:\\notas", "C:\\notas\\docs\\guia.md")).toBe("docs/guia.md");
+    expect(relativeToFolder("C:\\notas", "c:/notas/a.md")).toBe("a.md");
+    expect(relativeToFolder("C:\\notas", "D:\\otro\\a.md")).toBeNull();
+    expect(relativeToFolder("/home/ana/notas", "/home/ana/notas/sub/doc.md")).toBe("sub/doc.md");
+    expect(relativeToFolder("/home/ana/notas", "/home/ana/otro/doc.md")).toBeNull();
   });
 });
