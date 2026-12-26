@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permisos mínimos de la ventana principal de markleaf: núcleo, diálogos nativos y apertura de enlaces. El acceso a archivos se hará mediante comandos Rust tipados (Fase 2), no con el plugin fs del webview.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    "opener:default"
+  ]
+}

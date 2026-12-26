@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+/*
+ * Tema de markleaf.
+ * Claro por defecto; oscuro automático según la preferencia del sistema.
+ * Todas las variables se consumen desde Tailwind como `var(--color-*)`.
+ */
+:root {
+  color-scheme: light dark;
+
+  --color-bg: #faf9f6;
+  --color-surface: #ffffff;
+  --color-text: #1f2328;
+  --color-text-muted: #5f6b66;
+  --color-border: #e4e0d6;
+  --color-accent: #2f6f4e;
+  --color-accent-soft: #e6f0e9;
+
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #111411;
+    --color-surface: #181c19;
+    --color-text: #e8ebe6;
+    --color-text-muted: #9ba59e;
+    --color-border: #2a312c;
+    --color-accent: #7fbf9a;
+    --color-accent-soft: #1c2a22;
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: var(--color-accent-soft);
+    color: var(--color-text);
+  }
+}
