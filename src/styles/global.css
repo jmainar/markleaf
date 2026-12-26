@@ -16,6 +16,7 @@
   --color-text-muted: #5f6b66;
   --color-border: #e4e0d6;
   --color-accent: #2f6f4e;
+  --color-accent-contrast: #ffffff;
   --color-accent-soft: #e6f0e9;
   --color-danger: #b42318;
   --color-backdrop: rgba(15, 20, 17, 0.42);
@@ -54,6 +55,7 @@
     --color-text-muted: #9ba59e;
     --color-border: #2a312c;
     --color-accent: #7fbf9a;
+    --color-accent-contrast: #111411;
     --color-accent-soft: #1c2a22;
     --color-danger: #f97066;
     --color-backdrop: rgba(0, 0, 0, 0.62);
@@ -82,6 +84,7 @@
   --color-text-muted: #9ba59e;
   --color-border: #2a312c;
   --color-accent: #7fbf9a;
+  --color-accent-contrast: #111411;
   --color-accent-soft: #1c2a22;
   --color-danger: #f97066;
   --color-backdrop: rgba(0, 0, 0, 0.62);

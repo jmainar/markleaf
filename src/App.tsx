@@ -48,6 +48,9 @@ import {
 } from "./types/editor";
 
 const MAX_RECENTS = 10;
+/** Umbral a partir del cual se difieren métricas pesadas al teclear para mantener fluidez (>50 KB / >500 KB). */
+const LARGE_DOC_THRESHOLD = 50_000;
+const LARGE_DOC_METRICS_DEBOUNCE_MS = 150;
 
 function LeafMark() {
   return (
@@ -250,6 +253,14 @@ export default function App() {
   const [unsavedDialogName, setUnsavedDialogName] = useState<string | null>(null);
   const pendingConfirmResolveRef = useRef<((choice: UnsavedChangesChoice) => void) | null>(null);
   const confirmInFlightRef = useRef(false);
+  const metricsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cancelPendingMetrics = useCallback(() => {
+    if (metricsTimerRef.current !== null) {
+      clearTimeout(metricsTimerRef.current);
+      metricsTimerRef.current = null;
+    }
+  }, []);
 
   // Sincronizar refs para handlers asíncronos y cierre de ventana.
   documentPathRef.current = documentPath;
@@ -346,11 +357,38 @@ export default function App() {
       placeholderText: t("editor.placeholder"),
       onModeChange: setMode,
       onChange: (update) => {
-        const currentText = editor.getText();
-        setDirty(currentText !== savedContentRef.current);
-        const internalText = update.state.doc.toString();
-        setWordCount(countWords(internalText));
-        setOutlineItems(extractOutline(internalText));
+        const docLength = update.state.doc.length;
+        if (docLength <= LARGE_DOC_THRESHOLD) {
+          cancelPendingMetrics();
+          const currentText = editor.getText();
+          setDirty(currentText !== savedContentRef.current);
+          const internalText = update.state.doc.toString();
+          setWordCount(countWords(internalText));
+          setOutlineItems(extractOutline(internalText));
+          return;
+        }
+
+        // En documentos extensos (>50 KB / >500 KB) marcamos sucio al instante
+        // y diferimos el recálculo completo de palabras/outline/igualdad exacta.
+        if (!dirtyRef.current) {
+          dirtyRef.current = true;
+          setDirty(true);
+        }
+        cancelPendingMetrics();
+        metricsTimerRef.current = setTimeout(() => {
+          metricsTimerRef.current = null;
+          if (!editorRef.current) {
+            return;
+          }
+          const latestEditor = editorRef.current;
+          const currentText = latestEditor.getText();
+          const isNowDirty = currentText !== savedContentRef.current;
+          dirtyRef.current = isNowDirty;
+          setDirty(isNowDirty);
+          const internalText = latestEditor.view.state.doc.toString();
+          setWordCount(countWords(internalText));
+          setOutlineItems(extractOutline(internalText));
+        }, LARGE_DOC_METRICS_DEBOUNCE_MS);
       },
       onSelectionChange: (update) => {
         const head = update.state.selection.main.head;
@@ -367,11 +405,12 @@ export default function App() {
     syncEditorMetrics(editor);
 
     return () => {
+      cancelPendingMetrics();
       editor.destroy();
       editorRef.current = null;
       setEditorView(null);
     };
-  }, [syncEditorMetrics]);
+  }, [cancelPendingMetrics, syncEditorMetrics]);
 
   // Cerrar menú desplegable de Archivo al hacer clic fuera o pulsar Escape.
   useEffect(() => {
@@ -486,6 +525,7 @@ export default function App() {
       return false;
     }
 
+    cancelPendingMetrics();
     savedContentRef.current = content;
     setDocumentPath(targetPath);
     documentPathRef.current = targetPath;
@@ -499,7 +539,7 @@ export default function App() {
     }
 
     return true;
-  }, [recordRecentFile, refreshOpenFolder]);
+  }, [cancelPendingMetrics, recordRecentFile, refreshOpenFolder]);
 
   const handleSave = useCallback(async (): Promise<boolean> => {
     const editor = editorRef.current;
@@ -520,11 +560,12 @@ export default function App() {
       return false;
     }
 
+    cancelPendingMetrics();
     savedContentRef.current = content;
     setDirty(false);
     dirtyRef.current = false;
     return true;
-  }, [handleSaveAs]);
+  }, [cancelPendingMetrics, handleSaveAs]);
 
   const askUnsavedChanges = useCallback(
     async (documentName: string): Promise<UnsavedChangesChoice> => {
@@ -602,9 +643,12 @@ export default function App() {
 
   const handleNewFile = useCallback(async () => {
     setFileMenuOpen(false);
+    setQuickOpenOpen(false);
+    setSettingsOpen(false);
     if (!(await ensureCanReplaceDocument())) {
       return;
     }
+    cancelPendingMetrics();
     const editor = editorRef.current;
     savedContentRef.current = "";
     setDocumentPath(null);
@@ -617,11 +661,13 @@ export default function App() {
       syncEditorMetrics(editor);
       editor.focus();
     }
-  }, [ensureCanReplaceDocument, syncEditorMetrics]);
+  }, [cancelPendingMetrics, ensureCanReplaceDocument, syncEditorMetrics]);
 
   const openFileByPath = useCallback(
     async (path: string) => {
       setFileMenuOpen(false);
+      setQuickOpenOpen(false);
+      setSettingsOpen(false);
       if (
         documentPathRef.current &&
         normalizePathKey(documentPathRef.current) === normalizePathKey(path)
@@ -642,6 +688,7 @@ export default function App() {
         return;
       }
 
+      cancelPendingMetrics();
       const editor = editorRef.current;
       savedContentRef.current = content;
       setDocumentPath(path);
@@ -657,7 +704,7 @@ export default function App() {
       }
       recordRecentFile(path);
     },
-    [ensureCanReplaceDocument, recordRecentFile, syncEditorMetrics],
+    [cancelPendingMetrics, ensureCanReplaceDocument, recordRecentFile, syncEditorMetrics],
   );
 
   const handleOpenFileDialog = useCallback(async () => {

@@ -10,6 +10,9 @@ use std::path::Path;
 
 use chrono::Local;
 use serde::{Deserialize, Serialize};
+use tauri::AppHandle;
+
+use crate::files::allow_asset_directory;
 
 /// Límite de sufijos `-n` probados antes de rendirse ante una carpeta llena.
 const MAX_COLLISION_ATTEMPTS: u32 = 10_000;
@@ -130,8 +133,17 @@ pub(crate) fn save_image_with_timestamp(
 }
 
 #[tauri::command]
-pub fn save_pasted_image(markdown_path: String, bytes: Vec<u8>) -> Result<SavedImage, String> {
-    save_image_with_timestamp(Path::new(&markdown_path), &bytes, &local_timestamp())
+pub fn save_pasted_image(
+    app: AppHandle,
+    markdown_path: String,
+    bytes: Vec<u8>,
+) -> Result<SavedImage, String> {
+    let md_path = Path::new(&markdown_path);
+    let saved = save_image_with_timestamp(md_path, &bytes, &local_timestamp())?;
+    if let Some(parent) = md_path.parent() {
+        allow_asset_directory(&app, parent);
+    }
+    Ok(saved)
 }
 
 #[cfg(test)]

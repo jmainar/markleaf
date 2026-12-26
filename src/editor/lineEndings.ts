@@ -117,14 +117,14 @@ export function documentText(state: EditorState): string {
 
   const { breaks, defaultBreak } = lineEndings;
   const doc = state.doc;
-  let result = "";
+  const parts: string[] = [];
 
   for (let number = 1; number <= doc.lines; number++) {
     if (number > 1) {
-      result += breaks[number - 2] ?? defaultBreak;
+      parts.push(breaks[number - 2] ?? defaultBreak);
     }
-    result += doc.line(number).text;
+    parts.push(doc.line(number).text);
   }
 
-  return result;
+  return parts.join("");
 }

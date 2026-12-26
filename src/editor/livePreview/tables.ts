@@ -37,6 +37,17 @@ export interface TablePreview {
   rowStarts: number[];
 }
 
+function hasUnescapedTrailingPipe(text: string): boolean {
+  if (!text.endsWith("|")) {
+    return false;
+  }
+  let backslashes = 0;
+  for (let index = text.length - 2; index >= 0 && text[index] === "\\"; index--) {
+    backslashes += 1;
+  }
+  return backslashes % 2 === 0;
+}
+
 /**
  * Divide una fila en celdas: admite pipes iniciales/finales opcionales y
  * pipes escapados (`\|`), que se convierten en `|` literal.
@@ -46,7 +57,7 @@ export function splitTableRow(line: string): string[] {
   if (text.startsWith("|")) {
     text = text.slice(1);
   }
-  if (text.endsWith("|") && !text.endsWith("\\|")) {
+  if (hasUnescapedTrailingPipe(text)) {
     text = text.slice(0, -1);
   }
 
@@ -94,7 +105,7 @@ export function parseAlignment(cell: string): ColumnAlignment | null {
  * no es una fila delimitadora válida o no coincide en número de columnas.
  */
 export function parseGfmTable(text: string): GfmTable | null {
-  const lines = text.split("\n");
+  const lines = text.split(/\r?\n/);
   if (lines.length < 2) {
     return null;
   }

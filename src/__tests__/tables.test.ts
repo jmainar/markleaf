@@ -22,6 +22,21 @@ describe("parseo de tablas GFM", () => {
   it("convierte los pipes escapados en pipes literales", () => {
     expect(splitTableRow("| a \\| b | c |")).toEqual(["a | b", "c"]);
     expect(splitTableRow("| fin \\|")).toEqual(["fin |"]);
+    expect(splitTableRow("| barra \\\\|")).toEqual(["barra \\\\"]);
+    expect(splitTableRow("| a\\|| b |")).toEqual(["a|", "b"]);
+  });
+
+  it("admite tablas solo de cabecera, celdas totalmente vacías y saltos CRLF", () => {
+    const headerOnly = parseGfmTable("| Solo | Cabecera |\r\n| :--- | ---: |");
+    expect(headerOnly).not.toBeNull();
+    expect(headerOnly?.rows).toEqual([["Solo", "Cabecera"]]);
+    expect(headerOnly?.alignments).toEqual(["left", "right"]);
+
+    const emptyCells = parseGfmTable("| A | B | C |\r\n| --- | --- | --- |\r\n| | | |");
+    expect(emptyCells?.rows).toEqual([
+      ["A", "B", "C"],
+      ["", "", ""],
+    ]);
   });
 
   it("interpreta las cuatro alineaciones", () => {

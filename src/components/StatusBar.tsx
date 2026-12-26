@@ -14,13 +14,29 @@ export interface StatusBarProps {
   onToggleMode: () => void;
 }
 
-/** Cuenta palabras separadas por espacios en blanco en el documento. */
+/** Cuenta palabras separadas por espacios en blanco sin asignar arrays intermedios. */
 export function countWords(text: string): number {
-  const trimmed = text.trim();
-  if (trimmed.length === 0) {
-    return 0;
+  let count = 0;
+  let inWord = false;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    const isSpace =
+      code === 32 ||
+      code === 9 ||
+      code === 10 ||
+      code === 13 ||
+      code === 12 ||
+      code === 11 ||
+      code === 160 ||
+      (code > 160 && /\s/.test(text[i]!));
+    if (isSpace) {
+      inWord = false;
+    } else if (!inWord) {
+      inWord = true;
+      count += 1;
+    }
   }
-  return trimmed.split(/\s+/).length;
+  return count;
 }
 
 export function StatusBar({

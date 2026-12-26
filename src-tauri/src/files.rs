@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager};
 
 /// Extensiones Markdown reconocidas (sin distinguir mayúsculas).
 const MARKDOWN_EXTENSIONS: [&str; 2] = ["md", "markdown"];
@@ -263,19 +264,41 @@ pub fn create_directory(path: &Path) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
-pub fn read_file(path: String) -> Result<String, String> {
-    read_text_file(Path::new(&path))
+/// Autoriza de forma dinámica el directorio en el `assetProtocol` de Tauri para
+/// que el WebView pueda previsualizar imágenes locales (`assets/...` o rutas
+/// relativas) independientemente de la unidad o carpeta donde esté el `.md`.
+pub(crate) fn allow_asset_directory(app: &AppHandle, directory: &Path) {
+    if directory.is_dir() {
+        let _ = app.asset_protocol_scope().allow_directory(directory, true);
+    }
 }
 
 #[tauri::command]
-pub fn save_file(path: String, content: String) -> Result<(), String> {
-    write_text_file(Path::new(&path), &content)
+pub fn read_file(app: AppHandle, path: String) -> Result<String, String> {
+    let file_path = Path::new(&path);
+    let content = read_text_file(file_path)?;
+    if let Some(parent) = file_path.parent() {
+        allow_asset_directory(&app, parent);
+    }
+    Ok(content)
 }
 
 #[tauri::command]
-pub fn list_folder_tree(path: String) -> Result<Vec<FileNode>, String> {
-    scan_folder_tree(Path::new(&path))
+pub fn save_file(app: AppHandle, path: String, content: String) -> Result<(), String> {
+    let file_path = Path::new(&path);
+    write_text_file(file_path, &content)?;
+    if let Some(parent) = file_path.parent() {
+        allow_asset_directory(&app, parent);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn list_folder_tree(app: AppHandle, path: String) -> Result<Vec<FileNode>, String> {
+    let folder_path = Path::new(&path);
+    let tree = scan_folder_tree(folder_path)?;
+    allow_asset_directory(&app, folder_path);
+    Ok(tree)
 }
 
 #[tauri::command]

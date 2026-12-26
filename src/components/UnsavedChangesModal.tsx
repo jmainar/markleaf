@@ -69,7 +69,7 @@ export function UnsavedChangesModal({ documentName, onResolve }: UnsavedChangesM
           <button
             type="button"
             onClick={() => onResolve("save")}
-            className="rounded-md border border-[var(--color-accent)] bg-[var(--color-accent)] px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90"
+            className="rounded-md border border-[var(--color-accent)] bg-[var(--color-accent)] px-3 py-1.5 text-xs font-medium text-[var(--color-accent-contrast)] transition-opacity hover:opacity-90"
           >
             {t("unsavedDialog.save")}
           </button>
