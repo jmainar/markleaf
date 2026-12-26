@@ -132,6 +132,21 @@ pub(crate) fn save_image_with_timestamp(
     Err("No se encontró un nombre libre para la imagen en assets/.".to_string())
 }
 
+/// Copia una imagen existente en disco hacia `<dir_del_md>/assets/`.
+pub(crate) fn import_image_with_timestamp(
+    markdown_path: &Path,
+    source_path: &Path,
+    timestamp: &str,
+) -> Result<SavedImage, String> {
+    let bytes = fs::read(source_path).map_err(|error| {
+        format!(
+            "No se pudo leer la imagen '{}': {error}",
+            source_path.display()
+        )
+    })?;
+    save_image_with_timestamp(markdown_path, &bytes, timestamp)
+}
+
 #[tauri::command]
 pub fn save_pasted_image(
     app: AppHandle,
@@ -140,6 +155,20 @@ pub fn save_pasted_image(
 ) -> Result<SavedImage, String> {
     let md_path = Path::new(&markdown_path);
     let saved = save_image_with_timestamp(md_path, &bytes, &local_timestamp())?;
+    if let Some(parent) = md_path.parent() {
+        allow_asset_directory(&app, parent);
+    }
+    Ok(saved)
+}
+
+#[tauri::command]
+pub fn import_image(
+    app: AppHandle,
+    markdown_path: String,
+    source_path: String,
+) -> Result<SavedImage, String> {
+    let md_path = Path::new(&markdown_path);
+    let saved = import_image_with_timestamp(md_path, Path::new(&source_path), &local_timestamp())?;
     if let Some(parent) = md_path.parent() {
         allow_asset_directory(&app, parent);
     }
@@ -309,5 +338,25 @@ mod tests {
             .collect();
         assert_eq!(entries, vec![saved.file_name.clone()]);
         assert_eq!(fs::read(&saved.path).unwrap(), WEBP);
+    }
+
+    #[test]
+    fn imports_image_file_from_disk_into_assets() {
+        let dir = tempdir().unwrap();
+        let source_dir = tempdir().unwrap();
+        let source_image = source_dir.path().join("foto original.png");
+        fs::write(&source_image, PNG).unwrap();
+
+        let markdown = dir.path().join("doc.md");
+        let saved =
+            import_image_with_timestamp(&markdown, &source_image, "20260102-030405").unwrap();
+
+        assert_eq!(saved.file_name, "imagen-20260102-030405.png");
+        assert_eq!(saved.relative_path, "assets/imagen-20260102-030405.png");
+        assert_eq!(fs::read(&saved.path).unwrap(), PNG);
+
+        // Si el origen no existe, devuelve error sin crear `assets/`.
+        let missing = source_dir.path().join("no-existe.png");
+        assert!(import_image_with_timestamp(&markdown, &missing, "20260102-030405").is_err());
     }
 }

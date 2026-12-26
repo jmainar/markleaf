@@ -23,6 +23,7 @@ export interface Settings {
   /** Ancho máximo de la columna de lectura en píxeles. */
   lineWidth: number;
   showStatusBar: boolean;
+  showToolbar: boolean;
   /** Últimos archivos abiertos (rutas absolutas), como máximo 10. */
   recentFiles: string[];
   /** Últimas carpetas abiertas (rutas absolutas), como máximo 10. */
@@ -35,6 +36,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fontSize: 16,
   lineWidth: 720,
   showStatusBar: true,
+  showToolbar: true,
   recentFiles: [],
   recentFolders: [],
 };

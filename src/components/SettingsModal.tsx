@@ -63,6 +63,7 @@ export function SettingsModal({ isOpen, settings, onChange, onClose }: SettingsM
       fontSize: DEFAULT_SETTINGS.fontSize,
       lineWidth: DEFAULT_SETTINGS.lineWidth,
       showStatusBar: DEFAULT_SETTINGS.showStatusBar,
+      showToolbar: DEFAULT_SETTINGS.showToolbar,
     });
   };
 
@@ -192,6 +193,25 @@ export function SettingsModal({ isOpen, settings, onChange, onClose }: SettingsM
             />
           </div>
 
+          {/* Barra de formato WYSIWYG */}
+          <label className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2.5">
+            <span className="space-y-0.5">
+              <span className="block text-xs font-medium text-[var(--color-text)]">
+                {t("settings.showToolbarLabel")}
+              </span>
+              <span className="block text-[0.7rem] text-[var(--color-text-muted)]">
+                {t("settings.showToolbarHint")}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              aria-label={t("settings.showToolbarLabel")}
+              checked={settings.showToolbar}
+              onChange={(event) => update({ showToolbar: event.target.checked })}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+            />
+          </label>
+
           {/* Barra de estado */}
           <label className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2.5">
             <span className="space-y-0.5">
@@ -204,6 +224,7 @@ export function SettingsModal({ isOpen, settings, onChange, onClose }: SettingsM
             </span>
             <input
               type="checkbox"
+              aria-label={t("settings.showStatusBarLabel")}
               checked={settings.showStatusBar}
               onChange={(event) => update({ showStatusBar: event.target.checked })}
               className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"

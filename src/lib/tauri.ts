@@ -61,6 +61,22 @@ export async function openFolderDialog(defaultPath?: string): Promise<string | n
   return typeof selected === "string" ? selected : null;
 }
 
+/** Abre el selector nativo para elegir una imagen local (PNG, JPG, WebP o GIF). */
+export async function openImageFileDialog(defaultPath?: string): Promise<string | null> {
+  const selected = await openDialog({
+    multiple: false,
+    directory: false,
+    defaultPath,
+    filters: [
+      {
+        name: t("document.imageFilterName"),
+        extensions: ["png", "jpg", "jpeg", "webp", "gif"],
+      },
+    ],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
 /** Abre el diálogo nativo «Guardar como» para un archivo Markdown. */
 export async function saveMarkdownFileDialog(defaultPath?: string): Promise<string | null> {
   const selected = await saveDialog({
@@ -149,6 +165,14 @@ export function savePastedImage(markdownPath: string, bytes: Uint8Array): Promis
   return invoke<SavedImage>("save_pasted_image", {
     markdownPath,
     bytes: Array.from(bytes),
+  });
+}
+
+/** Copia una imagen del disco en `<carpeta_del_md>/assets/`. */
+export function importImage(markdownPath: string, sourcePath: string): Promise<SavedImage> {
+  return invoke<SavedImage>("import_image", {
+    markdownPath,
+    sourcePath,
   });
 }
 

@@ -1,11 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
+  getActiveFormatState,
+  insertHorizontalRule,
+  insertImageMarkdown,
+  insertTable,
+  setParagraph,
+  toggleBlockquote,
   toggleBold,
+  toggleBulletList,
+  toggleCodeBlock,
   toggleHeading,
   toggleInlineCode,
   toggleItalic,
   toggleLink,
+  toggleOrderedList,
   toggleStrikethrough,
+  toggleTaskList,
 } from "../editor/commands";
 import { runCommand, stateWithCursor } from "./editorHelpers";
 
@@ -133,5 +143,90 @@ describe("comando de encabezado", () => {
     const state = stateWithCursor("titulo", 0);
     expect(toggleHeading({ state, dispatch: () => undefined }, 0)).toBe(false);
     expect(toggleHeading({ state, dispatch: () => undefined }, 7)).toBe(false);
+  });
+
+  it("vuelve a párrafo quitando el prefijo de encabezado", () => {
+    expect(apply("### Subtítulo", 4, setParagraph).text).toBe("Subtítulo");
+    expect(apply("Texto normal", 0, setParagraph).applied).toBe(false);
+  });
+});
+
+describe("comandos de bloques e inserción WYSIWYG", () => {
+  it("alterna lista con viñetas, numerada y de tareas cambiando limpiamente entre tipos", () => {
+    const bullet = apply("uno\ndos", { anchor: 0, head: 7 }, toggleBulletList);
+    expect(bullet.text).toBe("- uno\n- dos");
+
+    const ordered = apply(bullet.text, { anchor: 0, head: bullet.text.length }, toggleOrderedList);
+    expect(ordered.text).toBe("1. uno\n2. dos");
+
+    const tasks = apply(ordered.text, { anchor: 0, head: ordered.text.length }, toggleTaskList);
+    expect(tasks.text).toBe("- [ ] uno\n- [ ] dos");
+
+    const plain = apply(tasks.text, { anchor: 0, head: tasks.text.length }, toggleTaskList);
+    expect(plain.text).toBe("uno\ndos");
+  });
+
+  it("alterna citas en bloque", () => {
+    const quoted = apply("línea 1\nlínea 2", { anchor: 0, head: 15 }, toggleBlockquote);
+    expect(quoted.text).toBe("> línea 1\n> línea 2");
+
+    const unquoted = apply(quoted.text, { anchor: 0, head: quoted.text.length }, toggleBlockquote);
+    expect(unquoted.text).toBe("línea 1\nlínea 2");
+  });
+
+  it("inserta, envuelve y desenvuelve bloques de código", () => {
+    const emptyBlock = apply("", 0, toggleCodeBlock);
+    expect(emptyBlock.text).toBe("```\n\n```");
+    expect(emptyBlock.selection).toEqual([4, 4]);
+
+    const wrapped = apply("const x = 1;", { anchor: 0, head: 12 }, toggleCodeBlock);
+    expect(wrapped.text).toBe("```\nconst x = 1;\n```");
+
+    const unwrapped = apply(wrapped.text, 6, toggleCodeBlock);
+    expect(unwrapped.text).toBe("const x = 1;");
+  });
+
+  it("inserta separador horizontal sin provocar encabezado Setext", () => {
+    const afterText = apply("Párrafo", 7, insertHorizontalRule);
+    expect(afterText.text).toBe("Párrafo\n\n---\n\n");
+
+    const onEmpty = apply("", 0, insertHorizontalRule);
+    expect(onEmpty.text).toBe("---\n\n");
+  });
+
+  it("inserta tabla GFM de las dimensiones indicadas y selecciona la primera cabecera", () => {
+    const result = apply("", 0, (target) => insertTable(target, 3, 2));
+    expect(result.text).toBe(
+      "| Columna 1 | Columna 2 |\n| --- | --- |\n|   |   |\n|   |   |\n",
+    );
+    const [from, to] = result.selection;
+    expect(result.text.slice(from, to)).toBe("Columna 1");
+  });
+
+  it("inserta sintaxis de imagen usando la selección como alt y <...> si hay espacios", () => {
+    expect(
+      apply("logo", { anchor: 0, head: 4 }, (target) =>
+        insertImageMarkdown(target, "assets/imagen-1.png"),
+      ).text,
+    ).toBe("![logo](assets/imagen-1.png)");
+
+    expect(
+      apply("", 0, (target) => insertImageMarkdown(target, "assets/mi foto.png", "Foto")).text,
+    ).toBe("![Foto](<assets/mi foto.png>)");
+  });
+
+  it("detecta el estado de formato activo en la posición del cursor", () => {
+    const headingState = stateWithCursor("## **Negrita** y `code`", 7);
+    const active = getActiveFormatState(headingState);
+    expect(active.headingLevel).toBe(2);
+    expect(active.bold).toBe(true);
+    expect(active.italic).toBe(false);
+
+    const taskState = stateWithCursor("- [x] Hacer algo", 8);
+    expect(getActiveFormatState(taskState).taskList).toBe(true);
+    expect(getActiveFormatState(taskState).bulletList).toBe(false);
+
+    const quoteState = stateWithCursor("> Cita", 3);
+    expect(getActiveFormatState(quoteState).blockquote).toBe(true);
   });
 });

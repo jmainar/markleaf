@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { FloatingFormatMenu } from "./components/FloatingFormatMenu";
+import { FormattingToolbar } from "./components/FormattingToolbar";
 import { QuickOpenModal } from "./components/QuickOpenModal";
 import { SettingsModal } from "./components/SettingsModal";
 import { Sidebar, type SidebarTab } from "./components/Sidebar";
 import { StatusBar, countWords } from "./components/StatusBar";
 import { UnsavedChangesModal } from "./components/UnsavedChangesModal";
+import { insertImageMarkdown } from "./editor/commands";
 import { createEditor, type MarkleafEditor } from "./editor/createEditor";
 import { t } from "./i18n";
 import { extractOutline, findActiveOutlineIndex } from "./lib/markdownOutline";
@@ -24,11 +26,13 @@ import {
   confirmUnsavedChangesNative,
   createFile,
   createFolder,
+  importImage,
   isTauriRuntime,
   listFolderTree,
   loadSettings,
   onCloseRequested,
   openFolderDialog,
+  openImageFileDialog,
   openMarkdownFileDialog,
   readFile,
   saveFile,
@@ -120,6 +124,25 @@ function SettingsIcon() {
     >
       <circle cx="10" cy="10" r="2.75" />
       <path d="M10 2.5v2M10 15.5v2M3.5 10h2M14.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" />
+    </svg>
+  );
+}
+
+function ToolbarIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      className="h-4 w-4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
+      <path d="M2.5 8h15" />
+      <path d="M5.5 5.75h1.5M9.25 5.75h1.5M13 5.75h1.5" />
     </svg>
   );
 }
@@ -808,6 +831,47 @@ export default function App() {
     editorRef.current?.scrollToPosition(item.from);
   }, []);
 
+  const handleInsertImage = useCallback(async () => {
+    const editor = editorRef.current;
+    if (!editor) {
+      return;
+    }
+
+    const currentDoc = documentPathRef.current;
+    if (!currentDoc) {
+      await showMessage(t("toolbar.insertImageUnsaved"));
+      editor.focus();
+      return;
+    }
+
+    let selectedPath: string | null = null;
+    try {
+      selectedPath = await openImageFileDialog(dirname(currentDoc));
+    } catch (error) {
+      await showMessage(`${t("toolbar.insertImageError")} ${formatError(error)}`);
+      return;
+    }
+
+    if (!selectedPath) {
+      editor.focus();
+      return;
+    }
+
+    try {
+      const saved = await importImage(currentDoc, selectedPath);
+      insertImageMarkdown(
+        {
+          state: editor.view.state,
+          dispatch: (transaction) => editor.view.dispatch(transaction),
+        },
+        saved.relativePath,
+      );
+      editor.focus();
+    } catch (error) {
+      await showMessage(`${t("toolbar.insertImageError")} ${formatError(error)}`);
+    }
+  }, []);
+
   // Atajos globales de escritorio.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1112,6 +1176,23 @@ export default function App() {
 
           <button
             type="button"
+            onClick={() =>
+              handleSettingsChange({ ...settings, showToolbar: !settings.showToolbar })
+            }
+            aria-label={t("header.toggleToolbar")}
+            aria-pressed={settings.showToolbar}
+            title={t("header.toggleToolbar")}
+            className={`${headerButtonClass} ${
+              settings.showToolbar
+                ? "bg-[var(--color-accent-soft)] text-[var(--color-accent)]"
+                : ""
+            }`}
+          >
+            <ToolbarIcon />
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               setQuickOpenOpen(false);
               setFileMenuOpen(false);
@@ -1145,6 +1226,12 @@ export default function App() {
         />
 
         <main className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <FormattingToolbar
+            visible={settings.showToolbar}
+            view={editorView}
+            selectionVersion={selectionVersion}
+            onInsertImage={() => void handleInsertImage()}
+          />
           <div
             ref={editorContainerRef}
             data-testid="editor-host"

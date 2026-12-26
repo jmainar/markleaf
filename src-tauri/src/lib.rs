@@ -104,6 +104,7 @@ pub fn run() {
             files::create_file,
             files::create_folder,
             images::save_pasted_image,
+            images::import_image,
             config::load_settings,
             config::save_settings,
             config::add_recent_file,

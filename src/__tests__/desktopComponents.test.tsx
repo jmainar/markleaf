@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { FloatingFormatMenu } from "../components/FloatingFormatMenu";
+import { FormattingToolbar } from "../components/FormattingToolbar";
 import { QuickOpenModal } from "../components/QuickOpenModal";
 import { SettingsModal } from "../components/SettingsModal";
 import { Sidebar } from "../components/Sidebar";
@@ -38,6 +39,72 @@ describe("FloatingFormatMenu", () => {
     editor.view.dispatch({ selection: { anchor: 0 } });
     rerender(<FloatingFormatMenu view={editor.view} selectionVersion={2} />);
     expect(screen.queryByRole("toolbar", { name: t("floatingMenu.ariaLabel") })).toBeNull();
+
+    editor.destroy();
+    parent.remove();
+  });
+});
+
+describe("FormattingToolbar", () => {
+  it("aplica títulos, estilos, listas, tabla desde la rejilla e invoca insertar imagen", () => {
+    const parent = document.createElement("div");
+    document.body.append(parent);
+    const editor = createEditor({ parent, initialContent: "Hola" });
+    const onInsertImage = vi.fn();
+
+    const { rerender } = render(
+      <FormattingToolbar
+        visible={true}
+        view={editor.view}
+        selectionVersion={0}
+        onInsertImage={onInsertImage}
+      />,
+    );
+
+    expect(screen.getByRole("toolbar", { name: t("toolbar.ariaLabel") })).toBeTruthy();
+
+    // Cambiar a Título 2 desde el selector.
+    const blockSelect = screen.getByLabelText(t("toolbar.blockStyle")) as HTMLSelectElement;
+    fireEvent.change(blockSelect, { target: { value: "2" } });
+    expect(editor.getText()).toBe("## Hola");
+
+    // Volver a párrafo y convertir a lista de tareas.
+    rerender(
+      <FormattingToolbar
+        visible={true}
+        view={editor.view}
+        selectionVersion={1}
+        onInsertImage={onInsertImage}
+      />,
+    );
+    expect(blockSelect.value).toBe("2");
+
+    fireEvent.change(blockSelect, { target: { value: "0" } });
+    expect(editor.getText()).toBe("Hola");
+
+    fireEvent.click(screen.getByRole("button", { name: t("toolbar.taskList") }));
+    expect(editor.getText()).toBe("- [ ] Hola");
+
+    // Abrir selector de tabla y elegir 2 × 3.
+    fireEvent.click(screen.getByRole("button", { name: t("toolbar.insertTable") }));
+    expect(screen.getByRole("dialog", { name: t("toolbar.tablePickerLabel") })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "2 × 3" }));
+    expect(editor.getText()).toContain("| Columna 1 | Columna 2 | Columna 3 |");
+
+    // Botón de insertar imagen.
+    fireEvent.click(screen.getByRole("button", { name: t("toolbar.insertImage") }));
+    expect(onInsertImage).toHaveBeenCalledTimes(1);
+
+    // Oculta cuando `visible` es false.
+    rerender(
+      <FormattingToolbar
+        visible={false}
+        view={editor.view}
+        selectionVersion={2}
+        onInsertImage={onInsertImage}
+      />,
+    );
+    expect(screen.queryByRole("toolbar", { name: t("toolbar.ariaLabel") })).toBeNull();
 
     editor.destroy();
     parent.remove();
@@ -218,7 +285,10 @@ describe("SettingsModal", () => {
     });
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ lineWidth: 900 }));
 
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("checkbox", { name: t("settings.showToolbarLabel") }));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ showToolbar: false }));
+
+    fireEvent.click(screen.getByRole("checkbox", { name: t("settings.showStatusBarLabel") }));
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ showStatusBar: false }));
 
     fireEvent.click(screen.getByRole("button", { name: t("settings.reset") }));
@@ -229,6 +299,7 @@ describe("SettingsModal", () => {
         fontSize: 16,
         lineWidth: 720,
         showStatusBar: true,
+        showToolbar: true,
         recentFiles: ["/a.md"],
       }),
     );

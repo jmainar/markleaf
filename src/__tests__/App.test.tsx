@@ -24,6 +24,8 @@ vi.mock("../lib/tauri", async () => {
     onCloseRequested: vi.fn(),
     openMarkdownFileDialog: vi.fn(),
     openFolderDialog: vi.fn(),
+    openImageFileDialog: vi.fn(),
+    importImage: vi.fn(),
     saveMarkdownFileDialog: vi.fn(),
     confirmUnsavedChangesNative: vi.fn(),
     showMessage: vi.fn(),
@@ -60,15 +62,16 @@ describe("App (Fase 5 — experiencia de escritorio)", () => {
     }));
   });
 
-  it("renderiza la shell minimalista sin barra fija de formato y carga ajustes iniciales", async () => {
+  it("renderiza la barra de formato WYSIWYG por defecto, permite ocultarla y carga ajustes iniciales", async () => {
     render(<App />);
 
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(t("app.name"));
     expect(screen.getByTestId("document-title").textContent).toBe(t("document.untitled"));
     expect(screen.getByTestId("editor-host").querySelector(".cm-editor")).not.toBeNull();
 
-    // No debe existir barra de formato fija ni el badge temporal anterior.
+    // La barra de formato WYSIWYG está visible por defecto y se puede ocultar.
     expect(screen.queryByText("Fase 3 · Editor")).toBeNull();
+    expect(screen.getByRole("toolbar", { name: t("toolbar.ariaLabel") })).toBeTruthy();
     expect(screen.queryByRole("toolbar", { name: t("floatingMenu.ariaLabel") })).toBeNull();
 
     await waitFor(() => {
@@ -76,6 +79,9 @@ describe("App (Fase 5 — experiencia de escritorio)", () => {
     });
     expect(document.documentElement.style.getPropertyValue("--editor-font-size")).toBe("16px");
     expect(document.documentElement.style.getPropertyValue("--editor-line-width")).toBe("720px");
+
+    fireEvent.click(screen.getByRole("button", { name: t("header.toggleToolbar") }));
+    expect(screen.queryByRole("toolbar", { name: t("toolbar.ariaLabel") })).toBeNull();
   });
 
   it("alterna Live Preview y código fuente desde la barra de estado", async () => {
@@ -122,7 +128,7 @@ describe("App (Fase 5 — experiencia de escritorio)", () => {
     expect(document.documentElement.style.getPropertyValue("--editor-line-width")).toBe("880px");
 
     // Ocultar la barra de estado.
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("checkbox", { name: t("settings.showStatusBarLabel") }));
     expect(screen.queryByRole("contentinfo", { name: t("statusBar.ariaLabel") })).toBeNull();
 
     // Volver al tema del sistema quita `data-theme`.
@@ -274,5 +280,39 @@ describe("App (Fase 5 — experiencia de escritorio)", () => {
     });
     expect(allowedAfterSave).toBe(true);
     expect(tauri.saveFile).toHaveBeenCalledWith("C:\\notas\\doc.md", "# Título\ncambio");
+  });
+
+  it("inserta imágenes desde la barra WYSIWYG avisando si el archivo no está guardado y copiando a assets/ cuando sí lo está", async () => {
+    vi.mocked(tauri.openMarkdownFileDialog).mockResolvedValue("C:\\notas\\doc.md");
+    vi.mocked(tauri.readFile).mockResolvedValue("# Notas\n");
+    vi.mocked(tauri.openImageFileDialog).mockResolvedValue("C:\\fotos\\captura.png");
+    vi.mocked(tauri.importImage).mockResolvedValue({
+      fileName: "imagen-20261226-153000.png",
+      relativePath: "assets/imagen-20261226-153000.png",
+      path: "C:\\notas\\assets\\imagen-20261226-153000.png",
+    });
+
+    render(<App />);
+
+    // Sin documento guardado, avisa y no abre diálogo de imagen.
+    fireEvent.click(screen.getByRole("button", { name: t("toolbar.insertImage") }));
+    await waitFor(() => {
+      expect(tauri.showMessage).toHaveBeenCalledWith(t("toolbar.insertImageUnsaved"));
+    });
+    expect(tauri.openImageFileDialog).not.toHaveBeenCalled();
+
+    // Con documento guardado, importa la imagen a assets/ e inserta el Markdown.
+    fireEvent.keyDown(window, { ctrlKey: true, key: "o" });
+    await waitFor(() => {
+      expect(screen.getByTestId("document-title").textContent).toBe("doc.md");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: t("toolbar.insertImage") }));
+    await waitFor(() => {
+      expect(tauri.importImage).toHaveBeenCalledWith("C:\\notas\\doc.md", "C:\\fotos\\captura.png");
+    });
+    expect(getEditorView().state.doc.toString()).toContain(
+      "![imagen](assets/imagen-20261226-153000.png)",
+    );
   });
 });

@@ -53,6 +53,7 @@ pub struct Settings {
     /// Ancho máximo de la columna de lectura en píxeles (se limita a 480..=1600).
     pub line_width: u32,
     pub show_status_bar: bool,
+    pub show_toolbar: bool,
     /// Últimos archivos abiertos, como máximo 10 (el más reciente primero).
     pub recent_files: Vec<String>,
     /// Últimas carpetas abiertas, como máximo 10 (la más reciente primero).
@@ -67,6 +68,7 @@ impl Default for Settings {
             font_size: 16,
             line_width: 720,
             show_status_bar: true,
+            show_toolbar: true,
             recent_files: Vec::new(),
             recent_folders: Vec::new(),
         }
@@ -207,6 +209,7 @@ mod tests {
             font_size: 20,
             line_width: 900,
             show_status_bar: false,
+            show_toolbar: false,
             recent_files: files,
             recent_folders: folders,
         }
@@ -225,6 +228,7 @@ mod tests {
         assert_eq!(settings.font_size, 16);
         assert_eq!(settings.line_width, 720);
         assert!(settings.show_status_bar);
+        assert!(settings.show_toolbar);
         assert!(settings.recent_files.is_empty());
         assert!(settings.recent_folders.is_empty());
     }
@@ -271,6 +275,7 @@ mod tests {
         assert_eq!(settings.font_family, FontFamilyPreference::Sans);
         assert_eq!(settings.line_width, 720);
         assert!(settings.show_status_bar);
+        assert!(settings.show_toolbar);
         assert!(settings.recent_folders.is_empty());
     }
 
@@ -294,6 +299,7 @@ mod tests {
         assert_eq!(json["fontSize"], 20);
         assert_eq!(json["lineWidth"], 900);
         assert_eq!(json["showStatusBar"], false);
+        assert_eq!(json["showToolbar"], false);
         assert_eq!(json["recentFiles"][0], "C:\\notas\\uno.md");
         assert_eq!(json["recentFolders"][0], "C:\\notas");
 
