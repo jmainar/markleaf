@@ -49,6 +49,16 @@ export interface FileNode {
   children?: FileNode[];
 }
 
+/** Imagen pegada ya guardada en `assets/` junto al documento. */
+export interface SavedImage {
+  /** Nombre del archivo, p. ej. `imagen-20260102-030405.png`. */
+  fileName: string;
+  /** Ruta relativa al documento con separadores `/`, lista para Markdown. */
+  relativePath: string;
+  /** Ruta absoluta en disco. */
+  path: string;
+}
+
 /** Encabezado extraído del documento para el panel de esquema. */
 export interface OutlineItem {
   level: 1 | 2 | 3 | 4 | 5 | 6;
